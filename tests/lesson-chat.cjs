@@ -1,0 +1,71 @@
+'use strict'
+// A planned lesson and the chat report refer to the same activity only when explicitly linked.
+const assert=require('node:assert/strict')
+const {launch,createApp}=require('./webview.cjs')
+async function runTests(b,width){
+ const {page,errors,click,field,submit,send,snap,active}=await createApp(b,{width,height:width===320?630:800})
+ const run=f=>page.evaluate(f),to=t=>page.evaluate(t=>go(t),t)
+ const inspect=async name=>{
+  assert.equal(await run(()=>$('sheet').scrollWidth<=$('sheet').clientWidth+1),true)
+  assert.doesNotMatch(await page.innerText('#sheet'),/undefined|null|NaN/)
+  await snap('lesson-chat-'+width+'-'+name)
+ }
+ try{
+  await click('wizardNext');await click('subject:chess');await field('time','13:15');await submit('planPrefs');await click('acceptDay')
+  const task=(await active()).tasks[0]
+  assert.equal(task.subject,'chess')
+  await to('chat')
+  await send('Прошёл урок шахмат за 10 минут')
+  await inspect('match')
+  assert.deepEqual(await run(()=>[p.tasks[0].state,p.tasks.length,courseMins(day())]),['todo',1,0])
+  await click('hide')
+  assert.equal(await run(()=>p.tasks[0].state),'todo')
+  await send('Прошёл урок по шахматам, десять минут')
+  assert.equal(await page.inputValue('[name=minutes]'),'10')
+  await submit('lessonReport')
+  assert.deepEqual(await run(()=>[p.tasks.length,courseMins(day()),journalRows().filter(x=>x.category==='study').length]),[1,10,1])
+  await send('Отмени')
+  assert.deepEqual(await run(()=>[p.tasks[0].state,p.tasks[0].subject,p.tasks.length,courseMins(day()),day().lessons.length]),['todo','chess',1,0,0])
+  assert.deepEqual((await active()).tasks[0],task)
+  await send('Сегодня была музыка')
+  await inspect('other')
+  assert.match(await page.innerText('#sheet'),/Шахматы/)
+  await field('minutes',7)
+  await submit('lessonReport')
+  assert.deepEqual(await run(()=>[p.tasks.length,p.tasks[0].state,p.tasks[0].subject,p.tasks[0].logged,day().study,timerList,duolingoOpened]),[1,'done','music',7,{music:7},[],0])
+  assert.equal((await active()).tasks[0].id,task.id)
+  assert.equal(await run(()=>journalRows().filter(x=>x.category==='study').length),1)
+  await send('Прошёл урок музыки')
+  assert.match(await page.innerText('#sheet'),/уже/i)
+  await click('hide')
+  assert.equal(await run(()=>p.tasks.length),1)
+  await send('Вчера прошёл урок английского за 5 минут')
+  await submit('lessonReport')
+  assert.deepEqual(await run(()=>[getDay(shift(today(),-1)).study,day().study,p.tasks.length]),[{eng:5},{music:7},2])
+  await send('Прошёл урок в Duolingo')
+  assert.equal(await page.inputValue('[name=lessonTopic]'),'')
+  await page.selectOption('[name=lessonTopic]','math')
+  await submit('lessonReport')
+  assert.deepEqual(await run(()=>[p.tasks.filter(t=>t.state==='done').length,courseMins(day())]),[3,7])
+  await page.reload();await to('chat')
+  await send('Что я сегодня изучал?')
+  const answer=await run(()=>p.messages.at(-1))
+  assert.equal(answer.summary,'study')
+  assert.match(answer.text,/Музыка · 7 мин/)
+  assert.match(answer.text,/Математика · без минут/)
+  assert.match(answer.text,/подтверждено · 2/)
+  assert.equal(await run(()=>journalRows().filter(x=>x.category==='study').length),2)
+  assert.equal(await run(()=>[
+   'Прошёл бы урок шахмат','Я не прошёл урок шахмат','Вчера прошёл два урока шахмат','Прошёл урок Duolingo 10 минут назад','Прошёл урок музыки и выпил воды','Прошёл урок шахмат и музыки','Завтра пройду урок','Что я уже прошёл?'
+  ].every(x=>!lessonReportFromText(x))),true)
+  await run(()=>undoEvents(p.messages.filter(m=>m.changes?.length).at(-1).id))
+  assert.deepEqual(await run(()=>[p.tasks.length,courseMins(day()),day().study.math]),[2,7,undefined])
+  await send('Ещё один урок?')
+  assert.equal(await run(()=>sent.length),0)
+  assert.deepEqual(errors,[])
+ }finally{await page.close()}
+}
+;(async()=>{
+ const b=await launch()
+ try{for(const width of [320,390]){await runTests(b,width);console.log('PASS lesson chat',width)}}finally{await b.close()}
+})().catch(err=>{console.error(err);process.exitCode=1})

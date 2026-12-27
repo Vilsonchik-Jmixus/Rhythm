@@ -33,21 +33,10 @@ java -cp build/tests fit.ritm.daily.VaultTest
 ```powershell
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
-node test.cjs
-node tests/everyday.cjs
-node tests/tour.cjs
-node tests/kitchen.cjs
-node tests/daymenu.cjs
-node tests/servings.cjs
-node tests/revise-menu.cjs
-node tests/date-change.cjs
-node tests/activities.cjs
-node tests/transfer.cjs
-node tests/pause.cjs
-node tests/layout.cjs
+node tests/run.cjs
 ```
 
-Можно указать установленный Chrome в `CHROME_BIN` и путь до пакета Playwright или Playwright Core в `PW_CORE`. Снимки попадают в `build/screens` или каталог `QA_DIR`. Переменная `ONLY` ограничивает набор сценариев в `test.cjs`, например `first-day,meals,upgrade`.
+Можно указать установленный Chrome в `CHROME_BIN` и путь до пакета Playwright или Playwright Core в `PW_CORE`. Снимки попадают в `build/screens` или каталог `QA_DIR`. При отдельном запуске `node test.cjs` переменная `ONLY` ограничивает набор сценариев, например `first-day,meals,upgrade`.
 
 В браузерном тесте открывается тот же локальный адрес, что в Android. Загружаются ресурсы из `assets`, запросы наружу считаются ошибкой. Вместо Android, Duolingo, распознавания и моделей используются управляемые подстановки. Тест не проверяет наличие ключей и доступность внешних сервисов.
 
@@ -69,10 +58,10 @@ node tests/layout.cjs
 | `Updater.java`, `Vault.java` | Доставка обновлений, перенос зашифрованных копий |
 | `assets/index.html`, `assets/boot.js` | Порядок загрузки, миграция данных и запуск |
 | `assets/rhythm.js`, `assets/rhythm.css` | Навигация, визуальная система и реакции Рифа |
-| `assets/tour.js`, `assets/availability.js`, `assets/planner.js` | Экскурсия, знакомство, свободные окна и план |
-| `assets/study.js`, `assets/projects.js` | Учёба и шаги по проектам |
-| `assets/transfer.js`, `assets/pause.js` | Восстановление профиля и поддержка при тяге |
-| `assets/daybook.js`, `assets/insights.js` | Трекеры, заметки и недельный обзор |
+| `assets/tour.js`, `assets/availability.js`, `assets/planner.js`, `assets/plan-chat.js` | Экскурсия, знакомство, свободные окна и план |
+| `assets/study.js`, `assets/projects.js`, `assets/lesson-chat.js` | Учёба и шаги по проектам |
+| `assets/transfer.js`, `assets/pause.js`, `assets/support-chat.js` | Восстановление профиля и поддержка при тяге |
+| `assets/daybook.js`, `assets/insights.js`, `assets/evening.js` | Трекеры, заметки и недельный обзор |
 | `assets/kitchen.js`, `assets/servings.js`, `assets/revise-menu.js`, `assets/meals.css` | Порции и состав блюд, меню и стоимость покупок |
 | `assets/session-days.js` | Смена дат, черновики при переходах и открытие уведомлений |
 | `assets/chat.js`, `assets/reef-chat.js`, `assets/local-coach.js`, `assets/reading.js`, `assets/connections.js` | Локальные команды, предпросмотр записей, модели |

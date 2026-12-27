@@ -119,6 +119,7 @@ function showServing(entry={},s=date,request=null){
  const modes=servingModes.map(([val,title])=>`<label><input type="radio" name="serveMode" value="${val}" ${b.mode===val?'checked':''}><span>${title}</span></label>`).join('');
  sheet(entry.id?'Изменить порцию':custom?'Домашнее блюдо':'Моя порция',
   tagText(prettyDate(s))+
+  (request?.priorFood?note('Было · '+servingAmount(request.priorFood.batch)+'. Изменю эту порцию в дневнике. Время первого приёма сохранится, если его не менять.'):'')+
   form('food',
    fld('title','Блюдо',entry.title,'text','required maxlength=100 placeholder="Например, плов"')+
    `<div class="twin"><label>Приём пищи<select name="meal">${options}</select></label>${fld('time','Время',entry.time||secondsNow(),'time')}</div>`+
@@ -131,7 +132,7 @@ function showServing(entry={},s=date,request=null){
    </div>
    <div class="estimate" id="foodPreview" aria-live="polite"></div>`+
    (custom?'':details),entry.id?'Сохранить изменения':'Записать в дневник')+
-  (entry.id?btn('delFood:'+entry.id,'Удалить запись','danger full ghost'):''));
+  (entry.id&&!request?.priorFood?btn('delFood:'+entry.id,'Удалить запись','danger full ghost'):''));
  const f=$('food');
  f.entry=entry;f.batchDate=s;f.menuRequest=request;f.nextPart=items.length;
  previewServing();f.initial=draftSignature(f)
@@ -157,6 +158,10 @@ function servingClick(act,id){
  case 'dropPart':{
   const row=$('food')?.elements['part'+id+'_name']?.closest('.batch-item');
   if(row){row.remove();previewServing();$('parts').nextElementSibling.focus()}break}
+ case 'finishPortion':{
+  const req=$('sheet').servingRequest;
+  const entry=req&&partialDishes(req).find(item=>item.id===id);
+  if(entry)completePortion(req,entry);else toast('Проверь порцию в дневнике');break}
  case 'choosePortion':{
   const req=$('sheet').servingRequest;
   if(req)openDish(id,req);break}
@@ -180,8 +185,34 @@ function openDish(id,req=null){
  showServing({title:dish.title,meal:dish.meal,menuId:id,origin:'По составу меню',batch:{items,mode:req?.mode||'all',percent:req?.percent,portion:req?.portion}},s,req)
 }
 // Deliberately narrow grammar. Only an explicit report of a meal may prefill a portion.
+function partialDishes(req){
+ return (getDay(req.day).food||[]).filter(f=>{
+  const b=f.batch;
+  return f.menuId&&(!req.meal||f.meal===req.meal)&&b&&(
+   b.mode==='half'||b.mode==='part'&&b.percent>0&&b.percent<100||
+   b.mode==='weight'&&b.portion>0&&b.portion<b.output)
+ })
+}
+function completePortion(req,previous){
+ const batch={...previous.batch,mode:'all'};
+ showServing({...previous,batch},req.day,{...req,priorFood:previous})
+}
+function finishPortionRequest(req){
+ const candidates=partialDishes(req);
+ if(candidates.length===1)return completePortion(req,candidates[0]);
+ if(!candidates.length)return sheet('Проверь дневник',note('За '+stamp(req.day)+' нет неполной порции из меню. Проверь запись, если это другое блюдо.')+
+  btn('go:diary','Питание за день','action full')+btn('hide','Уточнить','ghost full'));
+ sheet('Какое блюдо доел?',note('Изменю одну запись за '+stamp(req.day)+'. Сначала покажу расчёт.')+
+  candidates.map(f=>btn('finishPortion:'+f.id,esc(f.meal+' · '+f.title+' · '+servingAmount(f.batch)),'outline full')).join('')+btn('hide','Уточнить','ghost full'));
+ $('sheet').servingRequest=req
+}
 function parseServing(text,selectedDay,now){
  const clean=foodName(text).replace(/[.!]+$/,'').replace(/[,]\s+/g,' ').replace(/(\d),(\d)/g,'$1.$2');
+ const finish=clean.match(/^(?:(сегодня|вчера) )?(?:я )?доел[а]? (?:остальное|остат(?:ки|ок)|все|вторую половину|до конца)(?: (?:от |на )?(завтрак[а]?|обед[а]?|ужин[а]?|перекус[а]?))?$/);
+ if(finish){
+  const day=finish[1]==='вчера'?shift(now,-1):finish[1]==='сегодня'?now:selectedDay;
+  return {text,day,finish:true,meal:meals.find(t=>t.toLowerCase()===finish[2]?.replace(/а$/,''))}
+ }
  const match=clean.match(/^(?:(сегодня|вчера) )?(?:я )?съела? (?:(сегодня|вчера) )?(половину|половинку|пол|четверть|весь|всю|все|[¼½¾]|1\/2|1\/4|3\/4|\d+(?:\.\d+)?\s*(?:%|г|гр|грамм(?:а|ов)?))\s*(?:порци[юи] ?)?(?:на )?(завтрак[а]?|обед[а]?|ужин[а]?|перекус[а]?)?(?: из меню)?$/);
  if(!match||match[1]&&match[2])return null;
  const when=match[1]||match[2],amount=match[3],topic=match[4]?.replace(/а$/,'');
@@ -196,6 +227,7 @@ function servingFromChat(text){
  const req=parseServing(text,date,today());if(!req)return false;
  const matching=p.menus?.[req.day]?.dishes.filter(d=>!req.meal||req.meal===d.meal)||[];
  if(req.day>today())toast('Укажи уже прошедший день или сегодня');
+ else if(req.finish)finishPortionRequest(req);
  else if(!matching.length)sheet('Какое блюдо ты имеешь в виду?',note('На '+stamp(req.day)+' нет подходящего блюда в меню. Выбери готовое меню или запиши еду по названию.')+
    btn('go:kitchen','Меню и корзина','action full')+btn('hide','Уточнить в чате','outline full'));
  else if(matching.length===1)openDish(matching[0].id,req);
@@ -209,7 +241,7 @@ function servingFromChat(text){
 function recordServingReply(req,entry,s){
  const part=entry.batch?servingAmount(entry.batch):entry.grams?servingNumber(entry.grams)+' г':'';
  const label=[stamp(s),entry.meal,entry.title,part].filter(Boolean).join(' · ')+(p.hideNutrition||entry.k==null?'':'\n'+servingLine(entry));
- p.messages.push({date,mine:true,text:req.text,local:true},{id:uid(),date,text:'',logged:label,changes:[{type:'food',s,id:entry.id}],local:true});
+ p.messages.push({date,mine:true,text:req.text,local:true},{id:uid(),date,text:'',logged:label,changes:[{type:'food',s,id:entry.id,revision:entry.revision,priorFood:req.priorFood}],local:true});
  draft='';transcript=false
 }
 
@@ -230,16 +262,18 @@ function foodWeights(text){
  const title=plain.match(/(?:приготовила?|сварила?|испе[кч][а-я]*)\s+([а-я][а-я -]{1,39}?)(?=[,.!]| вес| на | \d)/)?.[1];
  return {...request,plain,per100,portion:grams(part),output:grams(mass),k:kcal?+kcal[1]:null,title:title?title[0].toUpperCase()+title.slice(1):'Домашнее блюдо'}
 }
-function weightedChat(text,macros){
+function weightedChat(text,macros,preview=false){
  const spec=foodWeights(text),{plain,day:s,portion,output,per100,time,meal:slot,k,title}=spec;
  if(/(?:(?:^|\s)(?:не|он|она|друг|завтра|позавчера|если|хочу|планирую|буду)(?:\s|$))|дней назад/.test(plain))return false;
  if(!per100&&(k!=null||macros?.label)&&/кастрюл|на вс[ею] |всего |весит|после готовки|выход|приготовил|вышло|получилось|все блюдо/.test(plain)&&
     (portion||/порци|съела?/.test(plain))&&(output||/кастрюл|на вс[ею] |все блюдо/.test(plain))){
+  if(preview)return true;
   const batch={items:[],mode:'weight',portion,output,total:{...macros?.label,k}};
   showServing({title,meal:slot,time,batch,origin:'На всё готовое блюдо из чата'},s,spec);
   return true
  }
  if(per100&&!macros&&k!=null&&/съел|порци|посчитай|на этикетке/.test(plain)){
+  if(preview)return true;
   const mealTitle=plain.match(/(?:съела?\s+(?:\d+(?:\.\d+)?\s*(?:грамм[а-я]*|г|гр)\s+)?|^)([а-я][а-я -]{1,40}?)(?= на 100|[,!.])/i)?.[1];
   if(s>today()){toast('Выбери уже наступивший день');return true}
   proposal=null;
@@ -249,6 +283,7 @@ function weightedChat(text,macros){
  }
  const starchy=plain.match(/^(?:(?:вчера|сегодня) )?(?:я )?съела? \d+(?:\.\d+)?\s*(?:грамм[а-я]*|гр|г|кг) (овсянки|риса|гречки|макарон|пасты|булгура|хлопьев)[.!]?$/);
  if(!starchy||!portion||k!=null||macros)return false;
+ if(preview)return true;
  const dish=({овсянки:'Овсянка',риса:'Рис',гречки:'Гречка',макарон:'Макароны',пасты:'Паста',булгура:'Булгур',хлопьев:'Хлопья'})[starchy[1]];
  sheet('Когда взвешивал?',note(dish+' · '+servingNumber(portion)+' г. У сухого и готового продукта разная пищевая ценность на 100 г.')+
   btn('grainWeight:dry','До приготовления','action full')+btn('grainWeight:cooked','После приготовления','outline full')+btn('hide','Уточнить в чате','ghost full'));

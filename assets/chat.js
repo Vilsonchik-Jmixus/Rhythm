@@ -75,9 +75,9 @@ function applyEvents(items,sourceDate){
    }else{
     let unit=k==='vape'&&['puffs','sessions','ml'].includes(a.unit)?a.unit:k==='vape'?'sessions':modeKey(k);
     if(type==='craving'){label='Тяга к вейпу';x=0;change.h=null}
-    else{if(!x||unit!=='ml'&&!Number.isInteger(x))continue;if(h)d.habits[h.id]='no';label=kinds[k]+' · '+quantity(x,unit)}
+    else{if(!x||unit!=='ml'&&!Number.isInteger(x))continue;label=kinds[k]+' · '+quantity(x,unit)}
     let at=s+'T'+(a.time||secondsNow());
-    (d.uses??=[]).push({id:change.id,at,kind:k,unit,n:x,note:'Из чата',paid:0,urge:type==='craving'?'есть':0})
+    recordHabitEntry(d,{id:change.id,at,kind:k,unit,n:x,note:'Из чата',paid:0,urge:type==='craving'?'есть':0},h)
    }
    }else if(type==='coffee'){
    if(!Number.isInteger(x)||x<=0||x>50)continue;
@@ -86,7 +86,8 @@ function applyEvents(items,sourceDate){
    label='Кофе · '+x+' '+plural(x,['чашка','чашки','чашек'])
   }else if(type==='food'){
    if(x<=0||x>30000)continue;
-   d.food.push({id:change.id,title:String(a.detail||'Еда').slice(0,100),time:a.time||secondsNow(),meal:mealNow(a.time),k:x,m0:null,m1:null,m2:null,origin:'Из чата'});
+   change.revision=uid();
+   d.food.push({id:change.id,revision:change.revision,title:String(a.detail||'Еда').slice(0,100),time:a.time||secondsNow(),meal:mealNow(a.time),k:x,m0:null,m1:null,m2:null,origin:'Из чата'});
    label=(a.detail||'Еда')+' · '+fmt(x)+' ккал'
   }else if(type==='walk'||type==='workout'){
    if(x>1440)continue;
@@ -110,13 +111,33 @@ function applyEvents(items,sourceDate){
  }
  return {changes,labels}
 }
+function revisedFoodChange(a){
+ if(a.type!=='food')return false;
+ const current=getDay(a.s).food?.find(x=>x.id===a.id);
+ return current&&(!a.revision||a.revision!==current.revision)
+}
 function undoEvents(id){
  let m=p.messages.find(m=>m.id===id&&m.date===date);if(!m?.changes?.length)return;
+ const revised=m.changes.filter(revisedFoodChange);
+ if(revised.length){
+  const keep='Блюдо могло измениться в дневнике. Оставлю его как есть.';
+  if(revised.length===m.changes.length)return toast(keep);
+  if(!confirm(keep+' Отменить только остальные записи?'))return
+ }
  for(let a of m.changes.slice().reverse()){
+  if(revised.includes(a))continue;
   let d=day(a.s);
-  if(a.type==='duration'){let item=d.moves.find(x=>x.id===a.id);if(item&&item.minutes===a.after)item.minutes=a.prev}
+  if(a.type==='lessonReport'){
+   if(!undoLessonReport(a))return toast('Урок изменён позднее. Проверь его в плане.')
+  }else if(a.type==='duration'){let item=d.moves.find(x=>x.id===a.id);if(item&&item.minutes===a.after)item.minutes=a.prev}
   else if(a.type==='coffee')d.coffee=(d.coffee||[]).filter(x=>!a.ids.includes(x.id));
-  else if(a.type==='food')d.food=d.food.filter(x=>x.id!==a.id);
+  else if(a.type==='food'){
+   if(!a.priorFood)d.food=d.food.filter(x=>x.id!==a.id);
+   else {
+    const index=d.food.findIndex(x=>x.id===a.id);
+    if(index>=0&&a.priorFood.id===a.id)d.food[index]=a.priorFood
+   }
+  }
   else if(a.type==='walk'||a.type==='workout')d.moves=d.moves.filter(v=>v.id!==a.id);
   else if(a.after!=null){
    let t=['dev','eng','math','chess','music'].includes(a.type)?d.study:d;
@@ -127,6 +148,8 @@ function undoEvents(id){
     const remaining=Math.max(0,Number(t[a.type]||0)-entry.amount);
     if(!remaining&&a.prev==null)delete t[a.type];else t[a.type]=remaining
    }else if(t[a.type]===a.after){if(a.prev==null)delete t[a.type];else t[a.type]=a.prev}
+  }else if(Object.hasOwn(kinds,a.type)||a.type==='craving'){
+   removeHabitEntry(d,a.id,true,a)
   }else{
    d.uses=(d.uses||[]).filter(v=>v.id!==a.id);
    if(a.h){
@@ -136,7 +159,7 @@ function undoEvents(id){
    }
   }
  }
- m.changes=[];m.logged='Отменено';done('Запись отменена')
+ m.changes=[];m.logged=revised.length?'Отменено частично · блюдо сохранено':'Отменено';done(m.logged)
 }
 function localEntry(text,items){
  let q=items.find(a=>a.type==='clarify'),r=applyEvents(items,date);
@@ -152,6 +175,7 @@ function sendOrLog(){
  let text=draft.trim(),last=p.messages.slice().reverse().find(m=>m.date===date),lower=text.toLowerCase();
  if(/^(?:отмени|отмена|отмени последнюю запись)[.!]?$/i.test(text)){
   draft='';transcript=false;
+  if($('draft')){$('draft').value='';resizeDraft();route()}
   if(!last?.changes?.length)return localCoach(text,'На выбранный день нет последней записи для отмены. Если нужна предыдущая запись, найди её в переписке и нажми «Отменить запись».');
   return undoEvents(last.id)
  }
@@ -164,9 +188,6 @@ function sendOrLog(){
  let old=move.minutes;move.minutes=min;last.logged=last.logged.replace(move.title+(old?' · '+fmt(old)+' мин':' · без длительности'),move.title+' · '+min+' мин');
  p.messages.push({date,mine:true,text,local:true},{id:uid(),date,text:'Уточнил длительность · '+min+' мин',changes:[{type:'duration',s:change.s,id:change.id,prev:old,after:min}]});draft='';done();jump();return
  }}
- if(/^(?:я )?(?:хочу (?:парить|покурить)|тянет (?:парить|к вейпу|курить))[.!]?$/i.test(text)){
-   quitMode='vape';draft='';p.messages.push({date,mine:true,text},{id:uid(),date,text:'Я рядом. Давай сделаем паузу. Что происходило перед тем, как появилась тяга?',urgePrompt:true});done();jump();return
- }
  let items=parseText(text);
  if(!items.length)return prepare();
  if(last?.date===date&&last.changes?.length&&p.messages[p.messages.length-2]?.text===text&&!confirm('Такая запись только что была. Записать ещё раз?'))return;
@@ -174,7 +195,8 @@ function sendOrLog(){
 }
 function receipt(m){
  return (m.urgePrompt?btn('vapeUrge','Оценить тягу','full outline'):'')+(m.logged?`<div class="receipt">${esc(m.logged)}</div>`:'')+
- (m.changes?.length?btn('undoLog:'+m.id,'Отменить запись','ghost full'):'')+
+ (m.changes?.some(revisedFoodChange)?note('Блюдо могло измениться в дневнике. При отмене оставлю его как есть.'):'')+
+ (m.changes?.some(a=>!revisedFoodChange(a))?btn('undoLog:'+m.id,'Отменить запись','ghost full'):'')+
  (m.question?`<div class="pills">${btn('drinkAnswer:'+m.id+':drink','Энергетик')}${btn('drinkAnswer:'+m.id+':alcohol','Алкоголь')}${btn('drinkAnswer:'+m.id+':other','Другое')}</div>`:'')
 }
 

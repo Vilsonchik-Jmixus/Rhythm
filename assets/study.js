@@ -16,7 +16,7 @@ function study(){
  const topics=p.studies.map(h=>{
    const mins=times[h.id]||0;
    return `<div class="item">
-     <div class="row">${badge(h.id==='dev'?'code':'book')}<b class="flex">${esc(h.name)}</b>
+     <div class="row">${badge(h.id==='dev'?'code':'book')}<b class="flex">${esc(studyTitles()[h.id])}</b>
      ${icon('edit:'+h.id,'arrow','Изменить цель · '+esc(h.name))}</div>
      ${track(mins,h.goal)}
      <div class="split wrap"><small>${mins>=h.goal?'✓ ':''}${fmt(mins)} из ${fmt(h.goal)} мин</small>
@@ -69,6 +69,7 @@ function editStudyTime(id){
  sheet(esc(title),
   note('Итог за '+stamp(date)+'. Включи сюда уже записанные минуты уроков и таймера.')+
   form('study',num('minutes','Всего минут за день',day().study[id]||0,1440,reserved))+
+  (!p.studies.some(t=>t.id===id)&&standardSubject(id)?btn('studyGoal:'+id,'Задать цель на день','outline full'):'')+
   (linked.length?note('Из них '+fmt(reserved)+' мин в отмеченных уроках. Чтобы изменить запись урока, верни его в план.')+
   rows(linked.map(t=>selectionRow('task:'+t.id,taskGlyph(t),'Урок в '+t.time,fmt(t.logged)+' мин')).join('')):''))
 }
@@ -80,6 +81,7 @@ function totalStudyTime(d,id,minutes){
  if(minutes!==prev){
   // An explicit total supersedes old unlinked log entries. Never undo a later manual correction.
   d.lessons=(d.lessons||[]).filter(l=>l.topic!==id||!['chat','timer','saved'].includes(l.source));
+  for(const entry of d.lessons)if(entry.topic===id)entry.manualTotal=true;
  }
  d.study[id]=minutes;
  return true
@@ -94,4 +96,53 @@ function practicePrompt(){
   fld('topicNote','Что хочется разобрать?','','text','maxlength="150" placeholder="Например, двойной удар"')+
   note('Откроется черновик. Ты решишь, отправлять ли его модели.'),'Составить вопрос')+
   btn('learn','Практика на телефоне','full outline'))
+}
+
+// The four Duolingo subjects and programming already have stable IDs used by the
+// timer and by chat. A new daily goal for any of them must track the same minutes.
+const subjectWords=s=>String(s||'').trim().toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/\s+/g,' ');
+function defaultSubjectId(s){
+ const label=subjectWords(s);
+ const aliases={eng:['английский','английский язык','english'],math:['математика','math','mathematics'],
+  chess:['шахматы','chess'],music:['музыка','music'],dev:['программирование','programming']};
+ return Object.keys(aliases).find(key=>aliases[key].includes(label))||''
+}
+function standardSubject(key){return key==='dev'?'Программирование':topicInfo[key]?.[0]||''}
+function identifyStudyGoals(u){
+ const entries=Object.values(u.days||{});
+ for(const h of u.studies||[]){
+  const prev=h.id,key=defaultSubjectId(h.name);
+  if(!key||!prev||prev===key||standardSubject(prev)||u.studies.some(t=>t!==h&&(t.id===key||defaultSubjectId(t.name)===key)))continue;
+  // Never sum or discard two existing totals for the same date.
+  if(entries.some(d=>d.study?.[prev]!=null&&d.study?.[key]!=null))continue;
+  h.id=key;
+  for(const d of entries){
+   if(d.study&&Object.hasOwn(d.study,prev)){d.study[key]=d.study[prev];delete d.study[prev]}
+   for(const l of d.lessons||[])if(l.topic===prev)l.topic=key
+  }
+  if(u.focus?.id===prev)u.focus.id=key
+ }
+}
+function createStudyGoal(key){
+ if(!standardSubject(key)||!safeToClose())return;
+ editId=undefined;
+ sheet('Цель на день',form('goal','<input type="hidden" name="kind" value="study">'+
+  fld('title','Предмет',standardSubject(key),'text','required readonly')+num('goal','Минут в день',key==='dev'?25:10,1440,1)))
+}
+function saveStudyGoal(h,r){
+ const name=r.title.trim(),key=defaultSubjectId(name),goal=Number(r.goal);
+ if(!name||!Number.isInteger(goal)||goal<1||goal>1440){toast('Укажи название и минуты от 1 до 1440');return false}
+ if(h){
+  if(key&&h.id!==key&&subjectWords(h.name)!==subjectWords(name)){
+   toast('Это встроенный предмет. Задай ему цель в разделе «Учёба».');return false
+  }
+  if(p.studies.some(t=>t.id!==h.id&&subjectWords(t.name)===subjectWords(name))){toast('Такая цель уже есть');return false}
+  h.name=name;h.goal=goal;return true
+ }
+ const existing=p.studies.find(t=>key?t.id===key:subjectWords(t.name)===subjectWords(name));
+ if(existing){
+  if(existing.goal!==goal&&!confirm('У «'+existing.name+'» уже есть цель. Изменить её с '+fmt(existing.goal)+' до '+fmt(goal)+' мин?'))return false;
+  existing.goal=goal
+ }else p.studies.push({id:key||uid(),name:standardSubject(key)||name,goal});
+ return true
 }

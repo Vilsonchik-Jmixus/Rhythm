@@ -56,24 +56,64 @@ let parentTab='today',reactionUntil=0,planner=null,journalFilter='all',journalSe
 function reef(pose='welcome',size='',interactive=false){
  if(p?.hideReef)return '';
  const active=pose==='welcome'&&reactionUntil>Date.now()?'joy':pose;
- const body=`<span class="current-reef pose-${active}"><span class="reef-figure"></span><i></i><i></i><i></i></span>`;
+ const body=`<span class="current-reef pose-${active}" data-posture="${pose}"><span class="reef-figure"></span><i></i><i></i><i></i></span>`;
  return interactive?`<button type="button" class="reef ${size}" data-act="pet" aria-label="Поздороваться с Рифом">${body}</button>`:
   `<span class="reef ${size}" aria-hidden="true">${body}</span>`
 }
 function reactReef(){
  reactionUntil=Date.now()+2850;
  for(const el of document.querySelectorAll('.current-reef')){
-  const old=el.className;
-  if(!old.includes('pose-joy'))el.dataset.previous=old;
-  el.className='current-reef pose-joy';
+  if(el.dataset.posture==='sleep'||el.closest('.voice-live'))continue;
+  el.className='current-reef pose-joy'
  }
  setTimeout(calmReef,3100)
 }
 function calmReef(){
  if(reactionUntil>Date.now())return;
- document.querySelectorAll('.pose-joy').forEach(el=>{
-  el.className=el.dataset.previous||'current-reef pose-welcome'
+ document.querySelectorAll('.current-reef.pose-joy').forEach(el=>{
+  el.className='current-reef pose-'+(el.dataset.posture||'welcome')
  })
+}
+function reefReplies(){
+ const todo=nextTask(date),d=getDay(date);
+ if(inQuiet(secondsNow())||p.dayPlans[date]?.rest)return ['Я рядом. Отдыхай.','Тихо-тихо плыву.','Побудем в тишине?'];
+ if(p.focus)return ['Я слежу за временем.','Ты в деле, а я рядом.','Если нужно, поставь таймер на паузу.'];
+ if(calendarTasks(date).some(t=>t.state==='done')&&!todo)return ['Дай плавник!','Что помогло сегодня?','Я запомню твой ответ в дневнике.'];
+ if(d.mood?.energy&&d.mood.energy<=3||p.dayPlans[date]?.energy===0)return ['Давай без спешки.','Одного дела хватит.','Можно оставить время себе.'];
+ if(todo?.kind==='duo')return ['Урок в '+todo.time+'. Я на связи.','Что хочется изучить?','Предмет можно сменить в плане.'];
+ if(todo?.kind==='project')return ['Откроем проект?','Первый шаг уже в плане.','Таймер возьму на себя.'];
+ if(d.food?.length)return ['Дай плавник!','Подберём блюдо на потом?','Можно начать с того, что дома.'];
+ return ['Дай плавник!','О чём сегодня мечтаешь?','Давай выберем одно дело.']
+}
+function greetReef(){
+ const active=$('shade').hidden?document.querySelector('.reef[data-act="pet"] .current-reef'):$('sheet').querySelector('.reef[data-act="pet"] .current-reef');
+ if(!active)return;
+ const headline=$('greeting');
+ const home=!!headline&&active.closest('.greeting');
+ if(home){
+  stopReading();
+  const turn=Number(headline.dataset.turn||0),choices=reefReplies();
+  headline.textContent=choices[turn%choices.length];headline.dataset.turn=turn+1
+ }
+ const quiet=active.dataset.posture==='sleep';
+ if(!quiet){
+  active.className='current-reef pose-joy';
+  clearTimeout(active.resetTimer);
+  active.resetTimer=setTimeout(()=>{
+   if(active.isConnected)active.className='current-reef pose-'+(active.dataset.posture||'welcome')
+  },2200)
+ }
+ if(p.still||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const host=active.parentElement;
+ host.querySelector('.reef-glints')?.remove();
+ const glints=document.createElement('span');
+ glints.setAttribute('aria-hidden','true');glints.className='reef-glints'+(quiet?' moonlight':'');
+ const star='<path d="M12 1C13.4 9 15 10.6 23 12 15 13.4 13.4 15 12 23 10.6 15 9 13.4 1 12 9 10.6 10.6 9 12 1Z"/>';
+ const music='<path d="M9 5 21 2V15A4.4 3.8 0 1 1 18 11.5V6L12 7.5V18A4.4 3.8 0 1 1 9 14.5Z"/>';
+ const isMusic=home&&nextTask(date)?.subject==='music';
+ glints.innerHTML=[star,isMusic?music:star,star].map(glyph=>'<svg viewBox="0 0 24 24" fill="currentColor">'+glyph+'</svg>').join('');
+ host.appendChild(glints);
+ setTimeout(()=>glints.remove(),1750)
 }
 function coverWaves(){
  return '<svg class="cover-waves" aria-hidden="true" viewBox="0 0 210 112" fill="none" preserveAspectRatio="none">'+
@@ -82,6 +122,7 @@ function coverWaves(){
 
 function upgradeRhythm(u){
  u.tasks??=[];u.notes??=[];u.trackers??=['food','sleep','habits'];
+ identifyStudyGoals(u);
  u.routine??={areas:['duo'],minutes:25,energy:1,time:'13:15',remind:true};
  if(u.setup23&&u.ready3==null)u.ready3=true;
  if(u.ready3)u.guide21=true;
@@ -207,9 +248,7 @@ function rhythmClick(act,id,n){
  case 'backHome':rhythmBack();break;
  case 'moveDay':date=shift(date,+id);render();window.scrollTo(0,0);break;
  case 'readAloud':readReply(id);break;
- case 'pet':reactReef();if(tab==='today'){
-  const line=$('greeting');if(line)line.textContent=['Я рядом. С чего начнём?','Один шаг уже считается.','Пять минут тоже в счёт.'][Math.floor(Math.random()*3)]
- }break;
+ case 'pet':greetReef();break;
  case 'quickVoice':go('chat');voiceInput();break;
  case 'reefSettings':reefSettings();break;
  case 'tryNotice':if(Ritm.allowed())Ritm.sampleNotice?.();else Ritm.permit();break;

@@ -81,7 +81,7 @@ function saveFood(f,r){
  if(!r.title.trim())return toast('Напиши название блюда');
  const v=f.batchDate?readServing(f):foodMath(r,'diary');
  if(v.error)return toast(v.error);
- const entry={...v,id:old.id||uid(),title:r.title.trim(),meal:r.meal,time:r.time,origin:old.origin||'',menuId:old.menuId||''};
+ const entry={...v,id:old.id||uid(),revision:uid(),title:r.title.trim(),meal:r.meal,time:r.time,origin:old.origin||'',menuId:old.menuId||''};
  const list=day(s).food;
  if(!old.id&&old.menuId&&list.some(f=>f.menuId===old.menuId))return toast('Это блюдо уже есть в дневнике');
  if(old.id){
@@ -219,7 +219,7 @@ function foodStatus(menu){
  const incomplete=nutrients.some(k=>amounts[k]==null);
  const amount=amounts.k==null?'ккал не указаны':'≈ '+fmt(amounts.k)+' ккал';
  return `<section class="basket-total">
-  <div class="split">${tagText((total.missing?'Известные цены':'На кассе')+(menu.shop?' · '+esc(menu.shop):'')+' · '+menu.people+' чел.')}${icon('menuPrefs','tune','Бюджет и люди')}</div>
+  <div class="split">${tagText((total.missing?'Известные цены':menu.fromIdeas?'Оценка чека':'На кассе')+(menu.shop?' · '+esc(menu.shop):'')+' · '+menu.people+' чел.')}${icon('menuPrefs','tune','Бюджет и люди')}</div>
   <div class="cash-total">${basketAmount(total)} <small>${total.missing&&!total.known?'· бюджет':'из'} ${rubShort(menu.budget)}</small></div>
   ${track(total.known,menu.budget,rest<0?'#ff9b81':'var(--aqua)')}
   <div class="split"><span>${total.missing?'Без цены · '+total.missing:rest<0?'Сверх бюджета':'Остаётся'}</span><b>${total.missing?(rest<0?'Сверх бюджета':'Итог неполный'):rub(Math.abs(rest))}</b></div>
@@ -255,11 +255,75 @@ function shoppingList(menu){
  }).join('');
  return list?(bought.length?note('Куплено позиций · '+bought.length+' из '+required.length+'. Вверху показана вся корзина.'):'')+rows(list,'shopping-list')+note('Нажми на продукт, чтобы исправить цену, упаковку или запас дома.'):''
 }
+// Recipe amounts are already per person. Diary entries are snapshots of the
+// portion actually recorded, including any fraction, weight or manual edit.
+function menuActualData(menu,food=[]){
+ const planned=(menu?.dishes||[]).map(d=>({id:d.id,title:d.title,meal:d.meal,...recipeTotals(menu,d)}));
+ const kind=x=>x.meal||'Другие записи';
+ const order=name=>meals.includes(name)?meals.indexOf(name):meals.length;
+ const names=[...new Set([...planned,...food].map(kind))].sort((a,b)=>order(a)-order(b));
+ const groups=names.map(name=>({name,plan:planned.filter(t=>kind(t)===name),actual:food.filter(t=>kind(t)===name)}));
+ const incomplete=[...planned,...food].some(t=>nutrients.some(k=>!Number.isFinite(t[k])));
+ return {plan:planned,actual:food,groups,incomplete}
+}
+
+function menuActualValue(list,k){
+ const known=list.filter(t=>Number.isFinite(t[k]));
+ if(!known.length)return '—';
+ const value=foodValue(sum(known,k)).toLocaleString('ru-RU',{maximumFractionDigits:1});
+ return (known.length<list.length?'от ':'')+value+(k==='k'?' ккал':' г')
+}
+
+function showMenuActual(menu){
+ if(!menu?.dishes?.length){
+  sheet('Меню и дневник',note('На выбранный день меню пока нет.')+btn('hide','Вернуться','full'));
+  return
+ }
+ const view=menuActualData(menu,getDay(date).food||[]);
+ const show=!p.hideNutrition;
+ const logged=new Set(view.actual.map(f=>f.menuId).filter(Boolean));
+ const figures=(items,plan)=>{
+  if(!items.length)return plan?'Нет блюд':'Нет записей';
+  if(!show)return items.length+' '+plural(items.length,plan?['блюдо','блюда','блюд']:['запись','записи','записей']);
+  return menuActualValue(items,'k')
+ };
+ const macros=items=>items.length?macroNames.map((name,i)=>`<span>${name} <b>${menuActualValue(items,'m'+i)}</b></span>`).join(''):'';
+ const entry=(item,plan,many)=>{
+  const canOpen=item.id&&(!plan||date<=today()&&!logged.has(item.id));
+  const portion=!show||plan?'':item.batch?servingAmount(item.batch):item.grams?fmt(+item.grams)+' г':'';
+  const sub=[show&&many&&!plan?item.time:'',portion,show&&many&&Number.isFinite(item.k)?menuActualValue([item],'k'):'',plan&&canOpen?'Проверить порцию':''].filter(Boolean).join(' · ');
+  const name=`<span>${esc(item.title||'Без названия')}${sub?`<small>${esc(sub)}</small>`:''}</span>`;
+  return canOpen?btn((plan?'eat:':'meal:')+item.id,name+ic('arrow'),'compare-entry'):`<div class="compare-entry">${name}</div>`
+ };
+ const columns=(group,summary=false)=>`<div class="compare-columns">${[group.plan,group.actual].map((items,i)=>`<div>
+   <span class="compare-label">${i?'В дневнике':'В меню'}</span>
+   ${show||summary||!items.length?`<strong>${figures(items,i===0)}</strong>`:''}
+   ${summary?(show?`<div class="compare-macros">${macros(items)}</div>`:''):items.map(t=>entry(t,i===0,items.length>1)).join('')}
+  </div>`).join('')}</div>`;
+ const groups=view.groups.map(group=>`<article class="compare-meal">
+  <h3>${esc(group.name)}</h3>${columns(group)}
+  ${show&&[...group.plan,...group.actual].some(v=>nutrients.slice(1).some(k=>Number.isFinite(v[k])))?
+   `<details><summary>Белки, жиры и углеводы</summary><div class="compare-columns">
+    <div class="compare-macros">${macros(group.plan)}</div><div class="compare-macros">${macros(group.actual)}</div></div></details>`:''}
+ </article>`).join('');
+ sheet('Меню и дневник',`<section class="menu-actual">
+  <div class="split">${tagText(esc(prettyDate(date)))}${btn('go:diary',ic('book')+' К дневнику','text-button row center')}</div>
+  <div class="compare-day"><h3>За день</h3>${columns(view,true)}</div>
+  ${menu.people>1?note('Меню на '+esc(menu.people)+' чел. Здесь одна порция каждого блюда и твои записи.'):''}
+  ${show&&view.incomplete?note('«От» означает сумму по известным значениям. Прочерк — нет данных.'):''}
+  ${!view.actual.length?note(date>today()?'Записать порцию можно в день приёма пищи.':'Здесь появятся записи из дневника. Нажми на блюдо в меню, чтобы проверить порцию.'):''}
+  ${groups}</section>`)
+}
+
 function kitchenView(menu){
+ const tools=menu.dishes.length?`<div class="compare-links">
+  ${btn('mealIdeas',ic('food')+' Идеи блюд','text-button row center')}
+  ${btn('menuActual',ic('book')+' Меню и дневник','text-button row center')}</div>`:
+  btn('mealIdeas',ic('food')+' Идеи из моих продуктов','row center full text-button pantry-link');
  const info=menu.fromIdeas&&menu.source!=='ai'?'Примерные цены и БЖУ. Проверь состав и этикетки. Для яйца принято 42 г без скорлупы.':menu.source==='example'?'Учебный пример из каталога «Глобуса». Проверь наличие и цены в своём магазине. В одном яйце принято 42 г съедобной части.':menu.source==='ai'?'Черновик Рифа. Цены и состав приблизительные. Проверь упаковки, аллергены и наличие.':'Цены указываются за упаковку. При неизвестной цене итог неполный.';
  return foodStatus(menu)+
   `<div class="mode-switch">${btn('foodTab:menu','Меню',foodTab==='menu'?'selected':'')}${btn('foodTab:cart','Корзина',foodTab==='cart'?'selected':'')}</div>`+
-  (foodTab==='menu'?btn('mealIdeas',ic('food')+' Идеи из моих продуктов','row center full text-button pantry-link')+(menu.dishes.length?menu.dishes.map(t=>menuDishCard(menu,t)).join(''):note('Добавь продукты, затем укажи граммовку на одну порцию.'))+
+  (foodTab==='menu'?tools+(menu.dishes.length?menu.dishes.map(t=>menuDishCard(menu,t)).join(''):note('Добавь продукты, затем укажи граммовку на одну порцию.'))+
    btn('recipe',ic('plus')+' Добавить блюдо','action full')+btn('product','Добавить продукт','outline full'):
    shoppingList(menu)+btn('product',ic('plus')+' Добавить продукт','action full'))+
   note(info)+btn('menuAI',ic('wave')+' Подобрать меню с Рифом','outline full row center')+
@@ -326,6 +390,7 @@ function foodClick(act,id){
  case 'nutritionNumbers':p.hideNutrition=!p.hideNutrition;done();break;
  case 'menuAI':menuPrompt();break;
  case 'mealIdeas':mealIdeas();break;
+ case 'menuActual':showMenuActual(menu);break;
  case 'reviseIdeas':ideaSettings();break;
  case 'ideaSnack':
   if(mealRequest?.meal===pantryDay){mealRequest.snack=!mealRequest.snack;showIdeas()}
@@ -457,8 +522,33 @@ function stockFromText(text,stock){
   else if(item.key==='egg'&&egg)item.entry.home=42*(egg[1]!=null?+egg[1]:({одно:1,два:2,три:3,четыре:4,пять:5})[egg[0].match(/^[а-я]+/)[0]])
  }
 }
+// A place is just a label on the saved list. Prices always come from the same
+// editable example packs or the user's own basket, never from a store lookup.
+function mealBudgetDetails(text,menu){
+ const amounts=[...text.matchAll(/(?:^|[\s:=(,;—])(\d+(?: \d{3})*(?:[.,]\d{1,2})?)\s*(?:₽|р(?:уб(?:ль|ля|лей)?)?)(?![а-яa-z0-9])/g)];
+ const budgets=amounts.filter(x=>/(?:бюджет|до|на сегодня)\s*[:=—]?\s*$/.test(text.slice(0,x.index)));
+ const prices=budgets.length===1?budgets:amounts;
+ if(prices.length){
+  const amount=Number(prices[0][1].replace(/ /g,'').replace(',','.'));
+  menu.budget=prices.length===1&&amount<=1000000?amount:''
+ }
+ const people=text.match(/(?:^|\s)(\d{1,2})\s*чел/)||text.match(/(?:^|\s)человек\s+(\d{1,2})(?!\d)/);
+ const count=people?+people[1]:/на одного(?![а-я])/.test(text)?1:/на (?:двоих|двух человек)/.test(text)?2:/на (?:троих|трех человек)/.test(text)?3:null;
+ if(count&&count<=50)menu.people=count;
+
+ const label=text.replace(/[«»"“”]/g,'');
+ const city=/(?:^|[^а-яa-z])(?:москв[аеыу]|мск|moscow|moskva)(?![а-яa-z])/.test(label);
+ const shop=/(?:^|[^а-яa-z])(?:глобус(?:е|а|у|ом)?|globus)(?![а-яa-z])/.test(label);
+ if((city||shop)&&!/(?:не|кроме|без) (?:в )?(?:магазин[ае] )?(?:москв|мск|глобус|globus)/.test(label))
+  menu.shop=[city?'Москва':'',shop?'Глобус':''].filter(Boolean).join(', ')
+}
 function mealIdeas(){
- const source=kitchenNow(),menu=source?JSON.parse(JSON.stringify(source)):{budget:500,people:1,shop:'',items:[],dishes:[],checked:{},source:'manual'};
+ const prompt=$('menuPrompt');
+ const chat=!prompt&&tab==='chat'?foodName(draft):'';
+ const todayPhrase=/(?:^|[\s,])на сегодня(?![а-я])/;
+ const forToday=todayPhrase.test(chat);
+ const targetDay=forToday?today():date;
+ const source=p.menus?.[targetDay],menu=source?JSON.parse(JSON.stringify(source)):{budget:500,people:1,shop:'',items:[],dishes:[],checked:{},source:'manual'};
  const stock=kitchenBasics().map((sample,i)=>{
   const [key,short]=pantryFoods[i];
   const names=[sample.name,short,...(key==='egg'?['Яйцо']:key==='potato'?['Картошка']:[])].map(foodName);
@@ -467,7 +557,6 @@ function mealIdeas(){
   const entry=menu.items.find(x=>names.includes(foodName(x.name)))||sample;
   return {key,short,entry,skip:menu.ideaOmit?.includes(key)}
  });
- const prompt=$('menuPrompt');
  let wishes='',chatDraft='',fromText=false,meal=mealNow();
  if(prompt){
   if(!prompt.reportValidity())return;
@@ -476,20 +565,15 @@ function mealIdeas(){
   stockFromText(r.pantry,stock);
   wishes=foodName(r.wishes);
   fromText=!!(r.pantry.trim()||wishes)
- }else if(tab==='chat'&&draft.trim()){
-  const t=foodName(draft);
-  // A chat draft stays private. Suggest explicit amounts, then show all fields for review.
-  const budget=t.match(/(?:^|[\s—-])(\d{1,7}(?:[.,]\d{1,2})?)\s*(?:₽|р(?:уб[а-я]*)?(?=$|[\s,.;!]))/);
-  const people=t.match(/(?:^|\s)(\d{1,2})\s*чел/);
-  wishes=t;
+ }else if(chat){
+  wishes=chat;
   if(!attachment&&!medical&&!coachDraft)chatDraft=draft;
-  if(budget&&+budget[1].replace(',','.')<=1000000)menu.budget=+budget[1].replace(',','.');
-  if(people&&+people[1]>=1&&+people[1]<=50)menu.people=+people[1];
+  mealBudgetDetails(chat,menu);
   stockFromText(draft,stock);
   fromText=true
  }
  const wanted=meals.filter(name=>wishes.includes(name.toLowerCase()));
- if(/на (?:весь |один |1 )?(?:день|сутки)|дневное меню|(?:меню|рацион) на (?:сегодня|завтра)(?![а-я])/.test(wishes)||
+ if(!wanted.length&&todayPhrase.test(wishes)||/на (?:весь |один |1 )?(?:день|сутки)|дневное меню|(?:меню|рацион) на завтра(?![а-я])/.test(wishes)||
     meals.slice(0,3).every(m=>wanted.includes(m)))meal=pantryDay;
  else if(wanted.length===1)meal=wanted[0];
  const snack=/(?:с |и |, )перекус/.test(wishes)&&!/без перекус/.test(wishes);
@@ -502,15 +586,19 @@ function mealIdeas(){
    stock.find(x=>x.key===match[0]).skip=true
   }
  }
- const protein=/больше белка|побольше белка|белковое меню/.test(wishes)||menu.ideaProtein!==false;
+ const moreProtein=/(?:больше|много|побольше) (?:именно )?(?:белка|белков|протеина)|(?:упор|акцент) на белок|белков(?:ый|ое|ая) (?:меню|завтрак|обед|ужин|перекус|блюдо)/.test(wishes);
+ const protein=!/(?:меньше|не больше) белка|без (?:акцента|упора) на белок/.test(wishes)&&(moreProtein||menu.ideaProtein!==false);
  const only=/только (?:из )?(?:того,? что дома|домашних запасов)|без покупок/.test(wishes);
- mealRequest={day:date,person:p.id,source,menu,stock,meal,protein,only,snack,fromText,chatDraft};
+ mealRequest={day:targetDay,selectedDay:date,person:p.id,source,menu,stock,meal,protein,only,snack,fromText,chatDraft};
  ideaSettings()
 }
 function ideaSettings(){
  if(!mealRequest)return;
  kitchenOffer=null;
- const {menu,stock,meal,protein,only,snack,fromText}=mealRequest;
+ const {menu,stock,meal,protein,only,snack,fromText,chatDraft}=mealRequest;
+ const showShop=!!(menu.shop||chatDraft);
+ const market=fld('shop','Город и магазин',menu.shop||'','text','maxlength="80" placeholder="Необязательно"');
+ const sort=checkRow('protein','Сначала больше белка',protein);
  const fields=stock.map(item=>{
   const {key,short,entry,skip}=item;
   const count=key==='egg'&&entry.home%42===0;
@@ -533,17 +621,21 @@ function ideaSettings(){
     ${fld('people','Человек',menu.people,'number','min="1" max="50" required inputmode="numeric"')}
   </div>`+
   fld('budget','Бюджет на день для всех, ₽',menu.budget,'number','required min=0 step=0.01 max=1000000 inputmode="decimal"')+
+  (menu.budget===''?note('Укажи общий бюджет на день.'):'')+
+  (showShop?market+sort:'')+
   `<div id="dayExtras" ${meal===pantryDay?'':'hidden'}>
    ${menu.dishes.some(t=>t.meal===meals[3])?note('Перекус уже в меню.'):checkRow('snack','Добавить перекус',snack)}
    ${menu.dishes.length?note('Оставлю выбранные блюда и заполню свободные приёмы пищи.') :''}</div>`+
-  (fromText?note('Проверь запасы и исключения. Я знаю только продукты из списка.'):'')+
-  `<div class="pantry-stock"><div class="pantry-row pantry-label"><span>Продукт</span><span>Дома</span><span>Исключить</span></div>${fields}</div>`+
+  (mealRequest.day!==date?note('Подбираю на сегодня · '+esc(prettyDate(mealRequest.day))):'')+
+  (fromText?note('Цены примерные. Ниже можно указать запасы и исключения.'):'')+
+  `<div class="pantry-stock"><div class="pantry-row pantry-label"><span>Продукт</span><span>Дома</span><span>Убрать</span></div>${fields}</div>`+
   note('Запас до готовки на всех. Одно яйцо ≈ 42 г без скорлупы.')+
   `<details class="pantry-prices"><summary>Цены и упаковки</summary>
+   ${showShop?'':market}
    ${note('Начальные цены примерные. Введи сумму за всю упаковку.')}
    <div class="pantry-price pantry-label"><span>Продукт</span><span>Вес, г</span><span>Цена, ₽</span></div>${prices}</details>`+
   checkRow('only','Только из того, что дома',only)+
-  checkRow('protein','Сначала больше белка',protein)+
+  (showShop?'':sort)+
   note('Исключения применяются к новым идеям. Проверь состав продуктов перед готовкой.')+'</div>',
   'Подобрать без сети'))
  $('mealIdeasForm').elements.pickMeal.addEventListener('change',e=>{$('dayExtras').hidden=e.target.value!==pantryDay})
@@ -650,7 +742,7 @@ function dayIdeaCard(menu,offer,i){
 function ideaResults(r){
  if(!mealRequest)return;
  const {menu,stock}=mealRequest;
- Object.assign(menu,{budget:+r.budget,people:+r.people});
+ Object.assign(menu,{budget:+r.budget,people:+r.people,shop:r.shop.trim()});
  const whole=r.pickMeal===pantryDay;
  Object.assign(mealRequest,{meal:r.pickMeal,protein:!!r.protein,only:!!r.only,snack:whole&&!!r.snack,fromText:false});
  for(const item of stock){
@@ -664,13 +756,14 @@ function ideaResults(r){
 }
 function showIdeas(){
  const {menu,meal,snack}=mealRequest;
+ const place=menu.shop?`<small class="pantry-place">${esc(menu.shop)} · цены примерные</small>`:'';
  const {choices,reason}=pantryOptions(mealRequest);
  kitchenOffer=choices;
  if(meal===pantryDay){
   const hasSnack=menu.dishes.some(d=>d.meal===meals[3]);
   const info='Идеи для трёх приёмов пищи'+(snack||hasSnack?' и перекуса':'')+'. Дневную потребность не рассчитывал.';
   sheet('Меню на день',`<div class="task-brief pantry-summary"><div class="flex">
-   ${tagText(menu.people+' чел. · до '+rubShort(menu.budget))}
+   ${tagText(menu.people+' чел. · до '+rubShort(menu.budget))}${place}
    ${note(choices.length?info:reason)}</div>${reef(choices.length?'study':'listen','small-pet')}</div>
    <div class="pantry-controls">
     ${btn('reviseIdeas',ic('tune')+' Условия','text-button row center')}
@@ -696,14 +789,14 @@ function showIdeas(){
   </article>`
  }).join('');
  sheet('Идеи на '+meal.toLocaleLowerCase('ru'),
-  `<div class="task-brief"><div class="flex">${tagText('Риф · на телефоне')}
+  `<div class="task-brief"><div class="flex">${tagText('Риф · на телефоне')}${place}
    ${note(choices.length?'Выбери одно блюдо. Сохраню его, запасы и бюджет на этот день.':reason)}</div>${reef(choices.length?'study':'listen','small-pet')}</div>`+
   btn('reviseIdeas','Изменить условия','full')+
   (cards?note('Цены и БЖУ примерные. Проверь состав и этикетки.')+cards:''))
 }
 function saveIdea(index){
  const req=mealRequest,offer=kitchenOffer?.[index];
- if(!req||!offer||req.day!==date||req.person!==p.id||req.source!==kitchenNow())return toast('Открой подбор заново');
+ if(!req||!offer||req.selectedDay!==date||req.person!==p.id||req.source!==p.menus?.[req.day])return toast('Открой подбор заново');
  const {stock,source}=req;
  const dishes=[...req.menu.dishes,...offer.dishes.map(d=>({...d,id:uid()}))];
  const menu={...req.menu,dishes:req.meal===pantryDay?mealsInOrder(dishes):dishes,checked:{...req.menu.checked}};
@@ -719,7 +812,7 @@ function saveIdea(index){
   const changed=source.items.filter(t=>source.checked?.[t.id]&&!menu.checked[t.id]);
   if(changed.length&&!confirm('Изменились упаковки в корзине.\n'+changed.map(t=>t.name).join(', ')+'\nСнять с них отметку «Куплено» и дополнить меню?'))return
  }
- (p.menus??={})[date]=menu;
+ (p.menus??={})[req.day]=menu;date=req.day;
  foodTab='menu';mealRequest=null;kitchenOffer=null;
  if(!save())return;
  if(req.chatDraft&&req.chatDraft===draft){draft='';transcript=false}

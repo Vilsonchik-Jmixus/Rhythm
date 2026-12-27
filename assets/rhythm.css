@@ -416,3 +416,18 @@ button.read-aloud{min-height:44px;padding:4px 8px;display:flex;align-items:cente
 .speech-meter i:nth-child(4){height:10px;animation-delay:-.53s}
 .speaking .home-pet::before,.speaking .reef-chat-top .reef::before{background:radial-gradient(ellipse,#0bbdbe5e,transparent 71%);animation:speakGlow 1.6s ease-in-out infinite}
 @keyframes speakGlow{0%,100%{opacity:.5}52%{opacity:1}}
+
+.intro-options .active-lesson{background:#14263a;border-color:#1d4654;color:#ecffff}
+.intro-options .active-lesson .flex{overflow-wrap:anywhere;white-space:normal}
+
+.reef-glints{position:absolute;inset:0;pointer-events:none}
+.reef-glints svg{position:absolute;opacity:0;left:8%;top:24%;width:11%;height:auto;color:#bcfff2;filter:drop-shadow(0 1px 5px #33ffdc88);animation:glint 1.05s ease-out both}
+.reef-glints svg:nth-child(2){left:78%;top:15%;width:15%;animation-delay:.11s;color:#7affee}
+.reef-glints svg:nth-child(3){left:22%;top:10%;width:7%;animation-delay:.22s;color:#c5c6ff}
+.reef-glints.moonlight svg{color:#979ff3;animation-duration:1.45s;filter:none}
+@keyframes glint{
+ 0%{opacity:0;transform:translateY(45%) scale(.3) rotate(-18deg)}
+ 22%{opacity:1;transform:translateY(-8%) scale(1.05) rotate(7deg)}
+ 54%{opacity:.9;transform:translateY(-17%) scale(.88) rotate(-4deg)}
+ 100%{opacity:0;transform:translateY(-45%) scale(.5) rotate(12deg)}
+}

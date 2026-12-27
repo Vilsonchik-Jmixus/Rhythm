@@ -33,9 +33,10 @@ function resizeDraft(){
 function route(){
  if(!$('route'))return;
  const text=draft.trim();
- const here=!coachDraft&&(!text||simpleMacros(text)||reminderIntent.test(text)||/^\/(?:план|неделя|дневник|привычки|таймер|меню)/i.test(text)||
-  !p.noLocal&&(summaryIntent(text)||parseText(text).length||textFood(text).length)||!Ritm.connected(p.id)&&menuIntent(text));
- $('route').textContent=pending?'Жду ответ от '+pending.source+'…':attachment?'Вложение · проверь перед отправкой':noteIntent.test(text)?'Личная заметка · только на телефоне':medical?'Вопрос о здоровье · отправка после проверки':here?'Записи на телефоне · ИИ по запросу':Ritm.connected(p.id)?'К модели после подтверждения':'Для вопросов подключи ключ в профиле'
+ const here=!coachDraft&&(!text||lessonSwitchIntent(text)||dayRequest(text)||simpleMacros(text)||reminderIntent.test(text)||/^\/(?:план|неделя|дневник|привычки|таймер|меню|вечер)/i.test(text)||
+  !p.noLocal&&(localBudgetMeal(text)||eveningIntent(text)||summaryIntent(text)||lessonReportFromText(text)||parseServing(text,date,today())||
+    p.menus?.[date]?.dishes?.length&&menuRevisionIntent(text)||weightedChat(text,null,true)||parseText(text).length||textFood(text).length)||!Ritm.connected(p.id)&&menuIntent(text));
+ $('route').textContent=pending?'Жду ответ от '+pending.source+'…':urgeSignal(text)?'Личная пауза · без записи в чат':attachment?'Вложение · проверь перед отправкой':noteIntent.test(text)?'Личная заметка · только на телефоне':medical?'Вопрос о здоровье · отправка после проверки':here?'Записи на телефоне · ИИ по запросу':Ritm.connected(p.id)?'К модели после подтверждения':'Для вопросов подключи ключ в профиле'
 }
 function chatLayout(){
  $('shell').classList.toggle('talk',!!p&&tab==='chat');

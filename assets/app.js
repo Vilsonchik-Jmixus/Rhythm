@@ -85,7 +85,7 @@ function inQuiet(t){let [a,b]=p.quiet;return a===b?false:a<b?t>=a&&t<b:t>=a||t<b
 function plan(){
  let list=[];
  if(p){
-  for(let r of p.reminders)if(r.on&&!inQuiet(r.time))list.push({type:r.type,time:r.time,days:r.days,skip:r.type===19?scheduledLessonDays():r.type===9&&skipNoon()?today():''});
+  for(let r of p.reminders)if(r.on&&!inQuiet(r.time))list.push({type:r.type,time:r.time,days:r.days,skip:repeatSkips(r)});
   for(let v of p.visits)if(!v.done&&!v.muted){
    const when=new Date(+new Date(v.when)-v.lead*60000);
    if(Number.isFinite(+when)&&+when>Date.now()&&!inQuiet(when.toTimeString().slice(0,5)))list.push({type:5,ref:v.id,date:iso(when),time:when.toTimeString().slice(0,5)})
@@ -157,7 +157,7 @@ function survey(){
 }
 function editGoal(id){
  editId=id;let h=[...p.habits,...p.studies].find(h=>h.id===id);
- sheet(id?'Изменить цель':'Новая цель',form('goal',fld('title','Название',h?.name,'text','required maxlength=50')+
+ sheet(id?'Изменить цель':'Новая цель',form('goal',fld('title','Название',h?.name,'text','required maxlength=50'+(h?.goal&&standardSubject(h.id)?' readonly':''))+
  (!id?'<label>Тип<select name="kind"><option>Привычка</option><option value="study">Занятие в минутах</option></select></label>':'')+
  `<div id="minutesField" ${h?.goal?'':'hidden'}>${num('goal','Цель, мин',h?.goal||20,1440,1)}</div>`)+
  (id?btn('archive:'+id,'Убрать из списка','full ghost'):''))
@@ -264,7 +264,7 @@ function settings(){
     note('Все профили доступны после разблокировки Android. Дневник и ключи зашифрованы. При удалении приложения данные исчезнут. Ключи в копию не входят.')+
     btn('backup','Создать копию','full outline')+btn('recover','Восстановить в новый профиль','full')+
     (Ritm.removeProfile?btn('removeLocal','Удалить этот профиль','ghost danger full'):'')+'</details>'+
-  miniTitle('Обновления')+note('Rhythm 3.1.0 · Перед установкой проверяются подпись, пакет и версия.')+
+  miniTitle('Обновления')+note('Rhythm 3.2.0 · Перед установкой проверяются подпись, пакет и версия.')+
   btn('update','Проверить обновления','full action')+'<div role="status" id="updateInfo"></div>'+btn('repo',esc(db.repo),'full ghost')+
   btn('showTour','Где какие кнопки?','outline full')+btn('guide:0','Как пользоваться Rhythm','full')+note('Напоминания включены для открытого профиля. Автоматической синхронизации с другими устройствами нет.'))
 }
@@ -288,7 +288,8 @@ function prepare(){
  if(p.hideNutrition){delete summary.цель_ккал;delete summary.цель_БЖУ;summary.еда=d.food.map(({title,meal})=>({title,meal}))}
  let healthData=healthContext();
  if(/профил/i.test(draft)){let {weight,height,age,...preferences}=currentProfile();summary.профиль=preferences}
- let history=p.messages.filter(m=>m.date<=date&&m.text&&!m.private&&!!m.medical===medical).slice(-6).map(m=>({role:m.mine?'user':'assistant',content:m.text}));
+ let history=p.messages.filter((m,i)=>m.date<=date&&m.text&&!m.private&&!!m.medical===medical&&
+  !m.urgePrompt&&!p.messages[i+1]?.urgePrompt&&!urgeSignal(m.text)).slice(-6).map(m=>({role:m.mine?'user':'assistant',content:m.text}));
  if(lite()){
  summary={дата:date,занятия:summary.занятия,движение_мин:sum(d.moves,'minutes'),ккал:p.hideNutrition||!d.food.some(f=>f.k!=null)?undefined:total(),цель:summary.цель_ккал,память:(p.memory||'').slice(0,300)};
  history=history.slice(-2).map(m=>({...m,content:m.content.slice(-400)}))
@@ -369,7 +370,7 @@ document.addEventListener('click',e=>{
  if(act==='login')return login(id);
  if(!p)return;
  if(['addWater','addCoffee','mark','one','clean','guess','codeTask','progressPic'].includes(act)&&!allowEntry())return;
- if(wizardClick(act,id)||projectClick(act,id)||insightClick(act,id)||rhythmClick(act,id,n)||planClick(act,id)||dayClick(act,id)||connectionClick(act,id)||foodClick(act,id,n)||reefChatClick(act,id,n))return;
+ if(wizardClick(act,id)||projectClick(act,id)||insightClick(act,id)||rhythmClick(act,id,n)||planClick(act,id)||dayClick(act,id)||connectionClick(act,id)||supportChatClick(act,id)||foodClick(act,id,n)||reefChatClick(act,id,n))return;
  const d=day();
  switch(act){
  case 'logout':login();break;
@@ -408,6 +409,7 @@ document.addEventListener('click',e=>{
  if(p.focus?.id===id)return toast('Сначала заверши таймер');
  if(confirm('Убрать цель из текущего списка?')){p.habits=p.habits.filter(h=>h.id!==id);p.studies=p.studies.filter(h=>h.id!==id);done()}break;
  case 'minutes':editStudyTime(id);break;
+ case 'studyGoal':createStudyGoal(id);break;
  case 'studyCoach':practicePrompt();break;
  case 'visit':visit(id);break;
  case 'delVisit':if(confirm('Удалить визит?')){p.visits=p.visits.filter(v=>v.id!==id);done()}break;
@@ -466,9 +468,9 @@ document.addEventListener('submit',e=>{
  for(let h of p.studies)if(r[h.id]!=null&&r[h.id]!=='')d.study[h.id]=+r[h.id];d.note=r.note;break;
  case 'goal':{
  let h=[...p.habits,...p.studies].find(h=>h.id===editId);
- if(h){h.name=r.title;if(h.goal)h.goal=+r.goal}
- else if(r.kind==='study')p.studies.push({id:uid(),name:r.title,goal:+r.goal});
- else p.habits.push({id:uid(),name:r.title});break}
+ if(h?.goal||r.kind==='study'){if(!saveStudyGoal(h,r))return}
+ else if(h)h.name=r.title.trim();
+ else p.habits.push({id:uid(),name:r.title.trim()});break}
  case 'study':if(!totalStudyTime(d,editId,+r.minutes))return;break;
  case 'practicePrompt':return askReef(`Дай мне упражнение по теме «${studyTitles()[r.topic]}» на ${r.duration} мин. ${r.topicNote?'Хочу разобрать '+r.topicNote.trim()+'. ':''}Задай один вопрос, дождись моего ответа и подскажи, как улучшить решение.`,true);
  case 'focus':p.focus={id:r.topic,date,start:Date.now(),duration:+r.duration,end:Date.now()+60000*r.duration};if(!Ritm.allowed())Ritm.permit();break;

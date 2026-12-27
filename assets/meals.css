@@ -60,13 +60,46 @@
 .shop-row .active+.product-line b{color:var(--dim);text-decoration:line-through}
 .macro-all{margin-top:5px;font-weight:650;font-size:14px;color:var(--aqua)}
 .recipe .item b{flex:none}
-.basket-total .overline{min-width:0}
+.basket-total .overline{min-width:0;overflow-wrap:anywhere}
 .kitchen-intro.empty-day{padding:16px 6px}
 .kitchen-intro.empty-day h2{margin-top:10px}
 @media(max-height:680px){
  .kitchen-intro.empty-day{padding:2px 6px}
  .kitchen-intro .medium-pet{width:93px}
  .kitchen-intro.empty-day h2{margin:5px 0}
+}
+.compare-links{display:grid;grid-template-columns:1fr 1.25fr;gap:6px;margin:6px 0 -7px}
+.compare-links .text-button,.menu-actual .text-button{min-height:46px}
+.menu-actual{overflow-wrap:anywhere}
+.menu-actual>.split{gap:6px;margin-bottom:6px}
+.menu-actual>.split .text-button{flex:none}
+.menu-actual>p{font-size:14px}
+.menu-actual .compare-day,.compare-meal{padding:15px 16px;border-radius:20px;background:#1b212c;margin-bottom:12px}
+.menu-actual .compare-day{background:linear-gradient(120deg,#132f34,#192343)}
+#sheet .menu-actual h3{margin:0 0 11px;font-size:17px}
+.compare-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;position:relative}
+.compare-columns::after{content:'';position:absolute;inset:0 auto 0 50%;width:1px;background:#ffffff1a}
+.compare-label{display:block;color:var(--aqua);font-size:13px;font-weight:550;margin-bottom:5px}
+.compare-columns>div:nth-child(2) .compare-label{color:#bdc8ff}
+.compare-columns strong{font-size:15px;line-height:1.28;display:block}
+.compare-day strong{font-size:17px}
+.compare-macros{display:grid;gap:5px;color:var(--dim);font-size:13px}
+.compare-day .compare-macros:not(:empty){margin-top:11px}
+.compare-macros b{color:var(--cream);font-weight:550;display:inline-block;max-width:100%;overflow-wrap:normal;word-break:normal}
+.compare-entry{display:flex;align-items:center;text-align:left;background:none;width:100%;font-size:14px;line-height:1.35;color:var(--cream);padding:9px 0;gap:2px;min-height:44px;font-weight:450;border-radius:0}
+.compare-entry+.compare-entry{border-top:1px solid var(--line)}
+.compare-entry span{min-width:0;flex:1}
+.compare-entry svg{width:15px;height:15px;flex:none;color:var(--dim)}
+.compare-entry small{display:block;margin-top:3px;font-size:12px;color:var(--dim)}
+.compare-meal details summary{color:#bec9dc;font-size:13px;padding:12px 0 4px;min-height:42px}
+.compare-meal details{border-top:1px solid var(--line);margin-top:3px}
+.compare-meal details:not([open]){margin-bottom:-10px}
+@media(max-width:355px){
+ .compare-links .text-button{font-size:13px;gap:4px}
+ .menu-actual .compare-day,.compare-meal{padding:14px 12px}
+ .compare-columns{column-gap:18px}
+ .compare-day strong{font-size:15px}
+ .compare-macros{font-size:12px}
 }
 .kitchen-restart summary{padding:18px 4px;color:var(--dim);font-size:14px}
 .pantry-link{min-height:46px;margin:6px 0 -7px}
@@ -79,8 +112,9 @@
 .pantry-label,.pantry-label>span:first-child{padding-bottom:8px;font-size:12px;text-align:center;color:var(--dim)}
 .pantry-label>span:first-child{padding-bottom:0;text-align:left}
 .pantry-price.pantry-label{min-height:24px;padding-top:8px}
-.pantry-row>div{display:grid;gap:6px;align-items:center;grid-template-columns:minmax(0,1fr) 21px}
-.pantry-row>div span{color:var(--dim);font-size:13px}
+.pantry-row>div{display:grid;gap:5px;align-items:center;grid-template-columns:minmax(0,1fr) max-content}
+.pantry-row>div span{min-width:1.75em;color:var(--dim);font-size:13px;white-space:nowrap;overflow-wrap:normal}
+.pantry-row.pantry-label span:last-child{white-space:nowrap;overflow-wrap:normal}
 #mealIdeasForm .pantry-row input[type=number],#mealIdeasForm .pantry-price input[type=number]{margin:0;padding:7px 5px;border-radius:12px;min-height:43px;text-align:center;appearance:textfield}
 #mealIdeasForm input[type=number]::-webkit-inner-spin-button{appearance:none}
 .pantry-exclude{min-height:48px;display:grid;place-items:center}
@@ -101,6 +135,7 @@
 #sheet .pantry-idea summary{padding:12px 0}
 #sheet .pantry-idea .item{font-size:14px;padding-block:10px}
 .task-brief.pantry-summary{margin-bottom:0}
+.pantry-place{display:block;color:var(--dim);font-size:13px;line-height:1.4;margin-top:5px;overflow-wrap:anywhere}
 .pantry-controls{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .pantry-controls .text-button{min-height:44px;padding-inline:4px}
 .pantry-day{overflow-wrap:anywhere}

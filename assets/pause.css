@@ -20,3 +20,12 @@
 .pause-dynamics b{font:750 19px/1.4 var(--font);color:var(--aqua);margin:2px 0}
 @media (max-width:355px){.urge-scale label{font-size:14px}.urge-break h3{font-size:16px}}
 @media (prefers-reduced-motion:no-preference){body:not(.still) .urge-ring circle:last-child{transition:stroke-dashoffset .4s ease-out}}
+#supportChoice h3{margin-top:5px}
+#supportChoice>.muted{margin:8px 0 0;text-align:center}
+.support-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:17px 0 14px}
+.support-picks p{grid-column:1/-1;margin:0 0 3px;text-align:center}
+.support-picks button{min-height:48px;padding:10px 6px}
+@media (max-width:355px){#supportChoice>.muted{font-size:13px}}
+#consumeForm .twin{align-items:end}
+.habit-week .stats{grid-template-columns:minmax(0,1fr) minmax(0,.7fr) minmax(0,1.35fr)}
+.habit-week .stats b{overflow-wrap:anywhere}

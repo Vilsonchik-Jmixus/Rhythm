@@ -38,6 +38,16 @@ function money(k){
  let saved=(b.normal||0)*covered.length-sum(logged,'n');
  return {saved,days:covered.length,cash:saved*(b.price||0)/(b.normal||1),spent:sum(dates().flatMap(s=>events(getDay(s),k)),'paid')}
 }
+function habitHistory(k){
+ return Array.from({length:7},(_,i)=>{
+  const s=shift(date,-i),d=getDay(s),items=events(d,k);
+  const used=items.filter(e=>e.n>0),paid=sum(items,'paid'),urges=items.filter(e=>e.urge).length;
+  const amounts=[...new Set(used.map(e=>e.unit))].map(u=>quantity(sum(used.filter(e=>e.unit===u),'n'),u));
+  const text=[...amounts,cleanDay(d,k)?'Без употребления':'',urges?'Тяга · '+urges:'',
+   paid?(used.length?'Расход':'Покупка')+' · '+rub(paid):''].filter(Boolean).join(' · ');
+  return row('bars',stamp(s),text||'Нет данных')
+ }).join('')
+}
 function quit(k){
  quitMode=k;
  let d=day(),unit=modeKey(k),b=p.bases[unit]||{},stats=money(k),items=events(d,k),entries=dates().flatMap(s=>events(p.days[s],k)).filter(e=>e.n>0).sort((a,b)=>b.at.localeCompare(a.at)),last=entries[0]?.at,
@@ -47,22 +57,119 @@ function quit(k){
  (date<=today()?btn('urge',ic('wave')+' '+urgeText,'action full row center'):'')+
  (k==='vape'?`<div class="unitPanel"><div class="groupTitle">Как считать вейп</div><div class="pills unitsMenu">${['sessions','puffs','ml'].map((u,i)=>btn('unit:'+u,['Сеансы','Затяжки','мл'][i],u===unit?'selected':'')).join('')}</div><small>Каждая единица считается отдельно.</small></div>`:'')+
  `<div class="hero">${note('За день · '+units[unit])}<div class="big">${fmt(sum(items.filter(e=>e.unit===unit),'n'))}</div>${note([...new Set(items.filter(x=>x.n>0&&x.unit!==unit).map(x=>x.unit))].map(u=>'Ещё · '+quantity(sum(items.filter(x=>x.unit===u),'n'),u)).join(' · '))}${note('Дней подряд без употребления · '+count)}${last?note('От последней записи · '+Math.max(0,Math.floor(elapsed/1440))+' дн. '+Math.max(0,Math.floor(elapsed/60)%24)+' ч '+Math.max(0,elapsed%60)+' мин'):note('Последнее употребление ещё не отмечено')}</div>`+
- (date<=today()?`<div class="row">${btn('one','+ '+quantity(unit==='ml'?.1:1,unit),'flex')}${btn('consume','Время и расход','flex')}</div>`:'')+
+ (date<=today()?`<div class="two-actions">${btn('one','+ '+quantity(unit==='ml'?.1:1,unit))}${btn('consume','Количество и время')}</div>`+
+  btn('purchase',ic('basket')+' Только покупка','full row center'):'')+
  (date<=today()&&!consumed(d,k)?btn('clean',cleanDay(d,k)?'✓ День без · Снять отметку':'Отметить день без употребления','full outline'):'')+
  (items.length?'<h2>Записи дня</h2>':'')+
- items.slice().reverse().map(e=>row(e.n?'clock':'health',e.n?quantity(e.n,e.unit):e.urge?urgeEntryLabel(e):'Покупка',esc(e.at.slice(11))+' '+esc(e.note||'')+(e.paid?' · '+fmt(e.paid)+' ₽':''),icon('delUse:'+e.id,'x','Удалить'))).join('')+
+ items.slice().reverse().map(e=>row(e.n?'clock':e.urge?'health':'basket',e.n?quantity(e.n,e.unit):e.urge?urgeEntryLabel(e):'Покупка',esc(e.at.slice(11))+' '+esc(e.note||'')+(e.paid?' · '+rub(e.paid):''),icon('delUse:'+e.id,'x','Удалить'))).join('')+
  habitBreakdown(k)+
- `<h2>Статистика</h2>${note('Фактические расходы по записям · '+fmt(stats.spent)+' ₽')}`+
+ `<h2>Статистика</h2>${note('Фактические расходы по записям · '+rub(stats.spent))}`+
  (b.normal?`<b>${stats.saved>=0?'Меньше обычного':'Больше обычного'} · ${fmt(Math.abs(stats.saved))} ${units[unit]}</b>${note('Оценка экономии · '+fmt(stats.cash)+' ₽ за отмеченные дни ('+stats.days+'). Неполный день может исказить результат.')}`:'')+
  `<details><summary>Обычный расход до отказа</summary>${form('baseUsage',num('normal',units[unit]+' в день',b.normal,100000,.1)+num('price','Обычно трачу в день, ₽',b.price,100000))}</details>`+
- `<details><summary>История за 7 дней</summary>${Array.from({length:7},(_,i)=>{let s=shift(date,-i),x=events(getDay(s),k);return row('bars',stamp(s),[...new Set(x.filter(e=>e.n).map(e=>e.unit))].map(u=>fmt(sum(x.filter(e=>e.unit===u),'n'))+' '+units[u]).join(' · ')||(cleanDay(getDay(s),k)?'Без употребления':'Нет данных'),`Тяга ${x.filter(e=>e.urge).length}`)}).join('')}</details>`)
+ `<details><summary>История за 7 дней</summary>${habitHistory(k)}</details>`)
+}
+// Keep the mark from before the first episode on every episode of the same kind that day.
+// The first entry may be deleted before the last, including from the chat.
+function markBeforeUse(entry,h,change){
+ if(!h)return '';
+ let mark;
+ if(entry.priorHabit===h.id)mark=entry.priorMark;
+ else if(!entry.priorHabit){
+  // Legacy chat receipts have this information even when the event itself does not.
+  const action=change||p.messages.flatMap(m=>m.changes||[]).find(a=>a.id===entry.id&&a.h===h.id);
+  if(action?.h===h.id)mark=action.prev
+ }
+ return ['yes','no','skip'].includes(mark)?mark:''
+}
+function recordHabitEntry(d,entry,h){
+ if(entry.n>0&&h){
+  const earlier=events(d,entry.kind).find(e=>e.n>0);
+  entry.priorHabit=h.id;
+  entry.priorMark=earlier?markBeforeUse(earlier,h):d.habits[h.id]||'';
+  d.habits[h.id]='no'
+ }
+ (d.uses??=[]).push(entry)
+}
+function removeHabitEntry(d,id,restore=false,change){
+ const entry=d.uses?.find(e=>e.id===id);
+ if(!entry)return;
+ d.uses=d.uses.filter(e=>e!==entry);
+ if(!(entry.n>0)||consumed(d,entry.kind))return;
+ const h=habitBy(entry.kind);
+ if(!h||d.habits[h.id]!=='no'||entry.priorHabit&&entry.priorHabit!==h.id)return;
+ const mark=restore&&markBeforeUse(entry,h,change);
+ if(mark)d.habits[h.id]=mark;else delete d.habits[h.id]
+}
+function deleteHabitEntry(id,restore){
+ const d=day(),entry=events(d,quitMode).find(e=>e.id===id);
+ if(!entry)return;
+ const h=habitBy(quitMode);
+ if(restore==null&&entry.n>0&&h&&d.habits[h.id]==='no'&&
+  !events(d,quitMode).some(e=>e!==entry&&e.n>0)){
+  const previous=markBeforeUse(entry,h);
+  if(previous){
+   const label=previous==='yes'?h.name:previous==='skip'?'Пропущено':'Сегодня нет';
+   return sheet('Вернуть отметку?',tagText(kinds[quitMode]+' · '+stamp(date))+
+    note('До этой записи была отметка «'+esc(label)+'». Вернуть её при удалении?')+
+    btn('restoreUse:'+id,'Удалить и вернуть отметку','action full')+
+    btn('dropUse:'+id,'Удалить без отметки','outline full')+
+    btn('quit:'+quitMode,'Оставить запись','full ghost'))
+  }
+ }
+ removeHabitEntry(d,id,restore);
+ if(save()){render();quit(quitMode)}
 }
 function logUse(n,note='',paid=0,urge=0,at=timestamp(),pause){
- let d=day(),h=ensureHabit(quitMode);
- (d.uses??=[]).push({id:uid(),kind:quitMode,unit:modeKey(quitMode),n,note,paid,urge,at,pause});
- if(n&&h)d.habits[h.id]='no';
+ const h=n>0||urge?ensureHabit(quitMode):null;
+ recordHabitEntry(day(),{id:uid(),kind:quitMode,unit:modeKey(quitMode),n,note,paid,urge,at,pause},h);
  if(!save())return false;
  render();quit(quitMode);return true
+}
+function consumptionPanel(purchase){
+ if(date>today())return toast('Выбери сегодняшний или прошлый день');
+ const unit=modeKey(quitMode),ml=unit==='ml';
+ sheet(kinds[quitMode]+' · '+stamp(date),form('consumeForm',
+  `<div class="pills habitsMenu" role="group" aria-label="Что записать">
+    ${btn('useMode:used','Употребление')}${btn('useMode:paid','Только покупка')}
+   </div><p id="useHint" class="muted" aria-live="polite"></p>`+
+  fld('count','Количество · '+units[unit],'','number',
+    `min="${ml?0.1:1}" step="${ml?0.1:1}" max="100000" required inputmode="${ml?'decimal':'numeric'}"`)+
+  '<div class="twin">'+fld('paid','<span id="usePrice"></span>','','number','step="0.01" max="1000000" inputmode="decimal"')+
+  fld('at','Время',timestamp().slice(11),'time')+'</div>'+
+  fld('memo','Заметка','','text','maxlength="200" placeholder="Можно пропустить" autocomplete="off"')));
+ const f=$('consumeForm');
+ f.entry={profile:p.id,kind:quitMode,day:date};
+ selectUseMode(purchase);
+ f.initial=draftSignature(f)
+}
+function selectUseMode(purchase){
+ const f=$('consumeForm');if(!f)return;
+ const unchanged=f.initial===draftSignature(f);
+ f.entry.purchase=purchase;
+ const {count,paid}=f.elements;
+ count.disabled=count.closest('label').hidden=purchase;
+ paid.required=purchase;paid.min=purchase?'0.01':'0';
+ $('usePrice').textContent=purchase?'Сумма покупки, ₽':'Расход, ₽ · по желанию';
+ $('useHint').textContent=purchase?'Запишу только сумму. Отметка за день не изменится.':
+  cleanDay(day(),quitMode)?'Эта запись заменит отметку «'+habitBy(quitMode).name+'».':'Укажи количество. Если была покупка, можно добавить сумму.';
+ f.querySelector('.action').textContent=purchase?'Записать покупку':'Записать употребление';
+ for(const button of f.querySelectorAll('[data-act^="useMode:"]')){
+  const chosen=button.dataset.act===(purchase?'useMode:paid':'useMode:used');
+  button.classList.toggle('selected',chosen);button.setAttribute('aria-pressed',String(chosen))
+ }
+ if(unchanged)f.initial=draftSignature(f)
+}
+function submitConsumption(r){
+ const state=$('consumeForm')?.entry;
+ if(!state||state.profile!==p.id||state.day!==date||state.kind!==quitMode)return;
+ const at=date+'T'+r.at,paid=Number(r.paid),n=state.purchase?0:Number(r.count);
+ if(date>today()||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.at)||new Date(at)>new Date())return toast('Укажи прошедшее время');
+ if(!Number.isFinite(paid)||paid>1000000||paid<(state.purchase?0.01:0)||Math.abs(paid*100-Math.round(paid*100))>1e-6)return toast('Проверь сумму покупки');
+ if(!state.purchase){
+  if(!Number.isFinite(n)||n<=0||n>100000)return toast('Укажи количество или выбери «Только покупка»');
+  if(modeKey(quitMode)==='ml'?!Number.isInteger(n*10):!Number.isInteger(n))return toast('Проверь количество')
+ }
+ if(logUse(n,r.memo.trim(),paid,0,at)&&state.purchase)toast('Покупка записана · '+rub(paid))
 }
 function promptChat(text,healthMode=false){
  if((draft||attachment)&&!confirm('Заменить черновик и убрать вложение?'))return;
@@ -198,12 +305,14 @@ function extraClick(act,id,n){
   if(save()){render();quit(quitMode)}
   break
  }
- case 'consume':sheet(kinds[quitMode],form('consumeForm',num('count','Количество · '+units[modeKey(quitMode)],1,100000,0)+fld('at','Время',timestamp().slice(11),'time')+num('paid','Потрачено, ₽',0,1000000)+fld('memo','Ситуация или заметка','','text','maxlength=200')));break;
+ case 'purchase':case 'consume':consumptionPanel(act==='purchase');break;
+ case 'useMode':selectUseMode(id==='paid');break;
  case 'urge':urgePanel();break;
  case 'pauseReef':beginUrgePause();break;
  case 'pauseEnd':endUrgePause();break;
  case 'support':askReef('Сейчас мне хочется '+({vape:'попарить',smoke:'закурить',drink:'энергетика',alcohol:'алкоголя'})[quitMode]+'. Помоги переждать ближайшие несколько минут, без осуждения.',true);break;
- case 'delUse':{let d=day(),used=d.uses.find(e=>e.id===id)?.n;d.uses=d.uses.filter(e=>e.id!==id);let h=habitBy(quitMode);if(used&&h&&!consumed(d,quitMode)&&d.habits[h.id]==='no')delete d.habits[h.id];save();render();quit(quitMode);break}
+ case 'delUse':deleteHabitEntry(id);break;
+ case 'restoreUse':case 'dropUse':deleteHabitEntry(id,act==='restoreUse');break;
  case 'body':body();break;
  case 'progressPic':if(day().snap&&!confirm('Заменить фото за этот день?'))return;
  photoToken=uid();photoCompare=[p.id,date];Ritm.pick(photoToken);break;
@@ -238,10 +347,7 @@ function extraForm(id,r){
  let d=day();
  switch(id){
  case 'baseUsage':p.bases[modeKey(quitMode)]={normal:+r.normal,price:+r.price};save();quit(quitMode);break;
- case 'consumeForm':if(date>today()||new Date(date+'T'+r.at)>new Date())return toast('Укажи прошедшее время');
- if(!+r.count&&!+r.paid)return toast('Укажи расход или стоимость');
- if(modeKey(quitMode)!=='ml'&&!Number.isInteger(+r.count))return toast('Укажи целое количество');
- logUse(+r.count,r.memo,+r.paid,0,date+'T'+r.at);break;
+ case 'consumeForm':submitConsumption(r);break;
  case 'urgeForm':if(date>today())return toast('Дата ещё не наступила');logUse(0,r.memo.trim(),0,+r.urge);break;
  case 'pauseForm':saveUrgePause(r);break;
  case 'moodForm':d.mood={...r,time:secondsNow(),feel:+r.feel,stress:+r.stress,energy:+r.energy};save();render();mood();break;

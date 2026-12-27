@@ -65,7 +65,7 @@ function todayPage(){
    task?'Сделаем первый шаг?':complete?'Уже есть чем гордиться!':d.mood?.energy<=3?'Оставим пять минут для себя?':emptyDayGreeting();
  const pose=quiet||resting?'sleep':f?'study':complete&&tasks.every(t=>t.state!=='todo')?'joy':'welcome';
  const cards=p.trackers.filter(k=>Object.hasOwn(trackers,k)).map(k=>trackerLine(k,d)).join('');
- return `<div class="greeting"><div class="greet-text">${tagText('Риф')}<h3 id="greeting">${hello}</h3>
+ return `<div class="greeting"><div class="greet-text">${tagText('Риф')}<h3 id="greeting" aria-live="polite">${hello}</h3>
   ${btn('go:chat',(p.unreadCoach?'Риф написал':'Поговорить')+ic('arrow'),'text-button row')}${readButton('hello')}</div>
   ${reef(pose,'home-pet',true)}</div>
   ${focusCover(task,complete)}
@@ -191,8 +191,8 @@ function journalRows(){
    d.lessons?.filter(x=>x.topic===k).slice(-1)[0]?.time,'go:study')
  }
  for(const x of d.uses||[]){
-  const title=(kinds[x.kind]||'Привычка')+(x.urge?' · тяга':'');
-  const text=[x.n?quantity(x.n,x.unit):'',pairedUrge(x)?x.urge+' → '+x.pause.after+' из 10':typeof x.urge==='number'&&x.urge?x.urge+'/10':'',x.note,x.paid?fmt(x.paid)+' ₽':''].filter(Boolean).join(' · ');
+  const title=(kinds[x.kind]||'Привычка')+(x.urge?' · тяга':!x.n&&x.paid?' · покупка':'');
+  const text=[x.n?quantity(x.n,x.unit):'',pairedUrge(x)?x.urge+' → '+x.pause.after+' из 10':typeof x.urge==='number'&&x.urge?x.urge+'/10':'',x.note,x.paid?rub(x.paid):''].filter(Boolean).join(' · ');
   add('habit','wave',title,text,x.at?.slice(11),'quit:'+x.kind,'amber')
  }
  for(const h of p.habits.filter(h=>d.habits[h.id]))add('habit','goals',h.name,({yes:'Получилось',no:'Сегодня нет',skip:'Пропуск'})[d.habits[h.id]],'','habit:'+h.id,'amber');
@@ -210,8 +210,7 @@ function journalRows(){
 const journalGroups={all:'Все записи',note:'Заметки',study:'Учёба и дела',food:'Питание',health:'Здоровье',habit:'Привычки'};
 function journalPage(){
  const entries=journalRows();
- const task=calendarTasks(date).find(t=>t.state==='done');
- const question=task?'Что помогло сделать «'+taskTitle(task)+'»?':'Что сегодня хочется запомнить?';
+ const question=eveningQuestion(date);
  return `<section class="review">
   <div class="flex">${tagText('Риф　 /　 Итог дня')}<h3>${esc(question)}</h3>${btn('reflect','Ответить '+ic('arrow'),'row text-button')}</div>
   ${reef('welcome','small-pet',true)}</section>
@@ -237,7 +236,7 @@ function dayClick(act,id){
  case 'habitPicker':habitPicker();break;
  case 'noteRemind':noteEditor(undefined,true);break;
  case 'note':noteEditor(p.notes.find(t=>t.id===id));break;
- case 'reflect':noteEditor();$('noteEdit').elements.title.value='Итоги дня';$('noteEdit').elements.text.focus();break;
+ case 'reflect':if(date>today())noteEditor();else eveningReview();break;
  case 'restoreNoteTime':$('noteEdit').elements.reminder.value=p.notes.find(n=>n.id===id)?.savedReminder||'';$('noteEdit').elements.reminder.focus();break;
  case 'clearReminder':$('noteEdit').elements.reminder.value='';break;
  case 'deleteNote':if(confirm('Удалить заметку и напоминание?')){p.notes=p.notes.filter(n=>n.id!==id);done('Заметка удалена')}break;
@@ -261,6 +260,7 @@ function rhythmSubmit(f,r,fd){
  case 'finishTask':finishTask(findTask(f.taskId),+r.mins||0,r.detail,r.completedSubject,!!r.trackHabit,f.recordDay);break;
  case 'trackers':p.trackers=Object.keys(r).filter(k=>Object.hasOwn(trackers,k));done('Главная обновлена');break;
  case 'noteEdit':saveNote(r);break;
+ case 'eveningReview':saveEveningReview(f,r);break;
  case 'sleepEdit':{
   const d=day();Object.assign(d,{sleep:+r.sleep,bed:r.bed,wake:r.wake,quality:r.quality,sleepTime:secondsNow()});
   if(r.task&&findTask(r.task))finishTask(findTask(r.task));else done('Сон записан');break}

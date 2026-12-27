@@ -9,7 +9,7 @@ function average(values){
  return observed.length?observed.reduce((n,x)=>n+Number(x),0)/observed.length:null
 }
 function studyTitles(){
- const subjects={...Object.fromEntries(p.studies.map(t=>[t.id,t.name]))};
+ const subjects=Object.fromEntries(p.studies.map(t=>[t.id,!standardSubject(t.id)&&defaultSubjectId(t.name)?t.name+' · своя цель':t.name]));
  for(const [id,[title]] of Object.entries(topicInfo))if(!subjects[id])subjects[id]=title;
  subjects.dev??='Программирование';
  return subjects
@@ -109,7 +109,7 @@ function habitBreakdown(k){
  return `<section class="habit-week"><div class="split"><h3>За 7 дней</h3><small>${stamp(s)} — ${stamp(date)}</small></div>
  <div class="habit-strip">${days.map(v=>`<i class="h-${v}"></i>`).join('')}</div>
  ${note(recorded?'Дней без употребления · '+report.count+' из '+recorded+' с отметкой':'Пока нет отметок по дням')}
- <div class="stats"><div><small>${units[report.unit]}</small><b>${fmt(report.amount)}</b></div><div><small>Тяга</small><b>${report.urges}</b></div><div><small>Расход</small><b>${fmt(report.cost)} ₽</b></div></div>
+ <div class="stats"><div><small>${units[report.unit]}</small><b>${fmt(report.amount)}</b></div><div><small>Тяга</small><b>${report.urges}</b></div><div><small>Расход</small><b>${rub(report.cost)}</b></div></div>
  ${pauses?`<div class="pause-dynamics">Тяга до и после паузы
   <b>${fmt(pauses.before)} → ${fmt(pauses.after)} из 10</b>
   <small>${pauses.count===1?'Одна запись с двумя оценками':'В среднем за '+pauses.count+' '+plural(pauses.count,['паузу','паузы','пауз'])}</small>

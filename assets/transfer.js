@@ -70,7 +70,7 @@ function restoreProfile(u,alarms){
  require(objects(u.tasks)&&objects(u.notes)&&Array.isArray(u.trackers)&&record(u.dayPlans)&&record(u.routine));
  require(Array.isArray(u.routine.areas)&&isClock(u.routine.time));
  for(const t of u.tasks){
-  require(validDate(t.day)&&isClock(t.time)&&typeof t.title==='string'&&Number.isInteger(t.mins)&&t.mins>=1&&t.mins<=1440);
+  require(validDate(t.day)&&isClock(t.time)&&typeof t.title==='string'&&Number.isInteger(t.mins)&&(t.mins>=1||t.mins===0&&t.kind==='duo'&&t.state==='done'&&t.reportOnly===true)&&t.mins<=1440);
   if(t.kind==='duo'&&t.subject)require(Object.hasOwn(topicInfo,t.subject));
   if(t.snoozeAt!=null)require(Number.isSafeInteger(t.snoozeAt)&&t.snoozeAt>0);
   t.remind=alarms&&t.remind===true

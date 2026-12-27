@@ -20,21 +20,24 @@ function bindUrgeScale(form){
 function urgeMemo(value=''){
  return fld('memo','Что вызвало тягу?',value,'text','maxlength="250" placeholder="Можно пропустить" autocomplete="off"')
 }
-function urgePanel(){
+function urgePanel(localOnly=false){
  if(date>today())return toast('Выбери сегодняшний или прошлый день');
  const now=isToday();
  sheet('Отметить тягу',tagText(kinds[quitMode]+' · '+stamp(date))+
   form('urgeForm',urgeScale('urge',5,1,now?'Как сильно тянет?':'Как сильно тянуло?')+urgeMemo(),
    'Записать без употребления')+
-  (now?btn('pauseReef',ic('pause')+' Побыть с Рифом · 1 мин','outline full row center')+
-   btn('support','Попросить поддержки в чате','full text-button'):''));
+  (now?btn('pauseReef',ic('pause')+' Побыть с Рифом · 1 мин','outline full row center'):'')+
+  (now&&!localOnly?btn('support','Попросить поддержки в чате','full text-button'):''));
  bindUrgeScale($('urgeForm'))
 }
 function beginUrgePause(){
  const f=$('urgeForm');
  if(!f||!isToday())return toast('Открой сегодняшнюю запись');
- const state={profile:p.id,kind:quitMode,day:date,at:timestamp(),start:Date.now(),tick:performance.now(),
-  before:+f.elements.urge.value,memo:f.elements.memo.value};
+ runReefPause({profile:p.id,kind:quitMode,day:date,at:timestamp(),
+  before:+f.elements.urge.value,memo:f.elements.memo.value})
+}
+function runReefPause(state){
+ state.start=Date.now();state.tick=performance.now();
  const phrases=['Я рядом. Эта минута для тебя.','Какой цвет вокруг первым бросается в глаза?',
   'Можно просто побыть здесь ещё немного.','Чего тебе хочется после паузы?'];
  sheet('Побыть с Рифом',
@@ -49,7 +52,7 @@ function beginUrgePause(){
     </div>
     <h3 aria-live="polite"></h3>
    </section>`+
-  btn('pauseEnd','Завершить паузу','action full')+btn('hide','Закрыть без записи','full ghost'));
+  btn('pauseEnd','Завершить паузу','action full')+btn('hide',state.quiet?'Вернуться в чат':'Закрыть без записи','full ghost'));
  const panel=$('urgeBreak'),timer=panel.querySelector('[role=timer]'),phrase=panel.querySelector('h3');
  const ring=panel.querySelector('circle:last-child');
  panel.session=state;
@@ -71,7 +74,7 @@ function beginUrgePause(){
  update()
 }
 function sameUrgeSession(state){
- return state&&state.profile===p?.id&&state.kind===quitMode&&state.day===date
+ return state&&state.profile===p?.id&&(state.quiet||state.kind===quitMode)&&state.day===date
 }
 function urgeElapsed(state){
  return Math.min(60,Math.floor(Math.max(Date.now()-state.start,performance.now()-state.tick,0)/1000))
@@ -79,6 +82,7 @@ function urgeElapsed(state){
 function endUrgePause(){
  const state=$('urgeBreak')?.session;
  if(!sameUrgeSession(state))return;
+ if(state.quiet)return finishQuietSupport();
  state.seconds=urgeElapsed(state);
  sheet('Как сейчас?',
   `<div class="task-brief">

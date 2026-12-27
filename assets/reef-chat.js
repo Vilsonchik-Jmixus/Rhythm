@@ -8,7 +8,7 @@ function messageView(m){
  let body=`<div class="bubble ${m.mine?'mine':''}">${mark?'<small class="sender">'+esc(mark)+'</small>':''}${esc(m.text)}${receipt(m)}</div>`;
  if(!m.mine&&m.text)body+=readButton(m.id);
  if(m.id&&Object.hasOwn(summaryActions,m.summary))body+=btn('summary:'+m.id,summaryActions[m.summary][1],'outline full');
-  if(m.coach)body+=btn(m.coach===4?'survey':m.coach===8?'buildDay':'go:study',m.coach===4?'Итоги дня':m.coach===8?'План на сегодня':'К занятиям','outline full');
+  if(m.coach)body+=btn(m.coach===4?'reflect':m.coach===8?'buildDay':'go:study',m.coach===4?'Итоги дня':m.coach===8?'План на сегодня':'К занятиям','outline full');
  if(m.profile)body+=btn('editProfile:'+m.id,'Проверить изменения профиля','full action');
  if(m.food)body+=btn('proposal:'+m.id,esc(m.food.title)+' · ≈ '+fmt(+m.food.k)+' ккал · Проверить','full outline');
  if(m.suggestions?.length)body+=btn('aiPreview:'+m.id,'Проверить предложенные записи','full outline');
@@ -27,8 +27,14 @@ function chat(){
  const list=p.messages.filter(m=>m.date===date);
  const connected=activeAccount();
  const name=connected?'Текст　/　'+serviceName():'На телефоне · Подключить ИИ';
- const intro=!list.length?`<div class="bubble">${p.name==='Мой профиль'?'Привет!':'Привет, '+esc(p.name)+'!'} ${p.trainer?'Я Риф, твой тренер.':'Я Риф.'} Что сделаем вместе?</div>
-  <div class="intro-options">${btn('chatPlan',ic('calendar')+' Собрать план дня','row')}
+ const next=nextTask(date);
+ const greeting=p.name==='Мой профиль'?'Привет!':'Привет, '+esc(p.name)+'!';
+ const nudge=next?next.kind==='duo'&&next.subject&&!p.noLocal?'Передумал? Открой карточку или напиши «Лучше '+(next.subject==='music'?'английский':'музыка')+'».':'Открыть ближайшее дело?':
+  p.dayPlans[date]?.rest?'Ты оставил день для себя. Я рядом.':(p.trainer?'Я Риф, твой тренер.':'Я Риф.')+' Что сделаем вместе?';
+ const focus=next?btn('task:'+next.id,ic(taskGlyph(next))+'<span class="flex">'+esc(taskTitle(next))+' · '+next.time+'</span>'+ic('arrow'),'row active-lesson'):
+  btn('chatPlan',ic('calendar')+' Собрать план дня','row');
+ const intro=!list.length?`<div class="bubble">${greeting} ${nudge}</div>
+  <div class="intro-options">${focus}
   ${btn('menuAI',ic('basket')+' Придумать меню','row')}
   ${btn('tryMacro',ic('food')+' Посчитать калории по БЖУ','row')}</div>`:'';
  return `<div id="balanceBanner">${balanceWarning()}</div>
@@ -48,13 +54,14 @@ function chatExtras(){
  sheet('Чем помочь?',rows(selectionRow('chatPlan','calendar','План на день','По времени и силам')+
   selectionRow('menuAI','basket','Меню и корзина','Бюджет и продукты дома','amber')+
   selectionRow('meal','food','Записать еду','Вручную или по БЖУ')+
-   selectionRow('note','edit','Личная заметка','С напоминанием или без него')+
+  selectionRow('pauseSupport','wave','Побыть с Рифом','Минута без записи')+
+  selectionRow('note','edit','Личная заметка','С напоминанием или без него')+
   selectionRow('duo','headphones','Урок Duolingo','Выбрать предмет','purple')+
   selectionRow('newTask:project','code','Добавить проект')+
   selectionRow('coaching','bell','Вопросы Рифа')+
   selectionRow('trainer','wave','Команды и режим тренера')+
   selectionRow('date','calendar','День переписки',prettyDate(date)))+
-  (draft.trim()&&!noteIntent.test(draft.trim())?btn('directAI','Спросить у модели','outline full'):''))
+  (draft.trim()&&!noteIntent.test(draft.trim())&&!urgeSignal(draft.trim())?btn('directAI','Спросить у модели','outline full'):''))
 }
 function simpleMacros(text){
  const t=text.toLowerCase().replace(/ё/g,'е').replace(/(\d),(\d)/g,'$1.$2');
@@ -211,19 +218,23 @@ function submitReef(){
  if(!text&&!attachment)return toast('Напиши сообщение или выбери файл');
  if(/(?:gk|sk)-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{25,}/.test(text))return toast('Введи ключ только в профиле');
  if(!attachment&&noteIntent.test(text))return noteFromChat(text);
-  if(attachment||medical||coachDraft)return prepare();
-  if(reminderIntent.test(text))return reminderFromChat(text);
+ if(supportFromChat(text))return;
+ if(attachment||medical||coachDraft)return prepare();
+ if(reminderIntent.test(text))return reminderFromChat(text);
  if(command(text))return;
+ if((!p.noLocal||/^\/вечер$/i.test(text))&&eveningIntent(text))return eveningReview(/сегодня/i.test(text)?today():date,text);
+ const replacement=lessonSwitchIntent(text);
+ if(replacement)return switchLessonPanel(replacement);
+ const request=dayRequest(text);
+ if(request)return startDayRequest(text,request);
  const macros=simpleMacros(text);
  if(!p.noLocal&&weightedChat(text,macros))return;
  if(macros)return macroReply(text,macros);
- if(!p.noLocal&&(servingFromChat(text)||reviseMenuFromChat(text)))return;
+ if(!p.noLocal&&(servingFromChat(text)||reviseMenuFromChat(text)||openLessonReport(text)))return;
   if(eventForm())return;
- if(/^\/план(?:\s|$)/i.test(text)){
-  draft='';startWizard();readPriorities(text);return
- }
  if(/^(?:\/меню|меню|корзина)$/i.test(text)){draft='';go('kitchen');return}
  if(menuIntent(text)){
+  if(!p.noLocal&&localBudgetMeal(text))return mealIdeas();
   if(activeAccount())return prepare();
   if(mealWish.test(text)||/(?:на (?:весь )?день|дневное меню|на сутки)/i.test(text))return mealIdeas();
   return sheet('Меню и корзина',note('Подберу блюда из 15 рецептов на телефоне. Проверь продукты, ограничения и цены. Для других рецептов можно подключить модель.')+
@@ -244,6 +255,7 @@ function submitReef(){
  return sendOrLog()
 }
 function reefChatClick(act,id,n){
+ if(lessonSwitchClick(act,id))return true;
  switch(act){
  case 'summary':openSummary(id);break;
   case 'chatTools':chatExtras();break;
@@ -268,6 +280,7 @@ function reefChatClick(act,id,n){
  return true
 }
 function coachSubmit(f,r){
+ if(f.id==='lessonReport'){saveLessonReport(f,r);return true}
  if(f.id!=='eventEdit')return false;
  let item=review.items[+r.idx];
  if(r.amount)item.amount=+r.amount;

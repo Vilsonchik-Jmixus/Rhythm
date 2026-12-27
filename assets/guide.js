@@ -6,7 +6,10 @@ const setupFields={
 function currentProfile(){
  let v={age:p.body?.age,height:p.body?.height,weight:getDay(today()).weight||p.body?.weight,intent:p.intent,language:p.language,level:p.level};
  for(let k of ['eng','dev'])v[k]=p.studies.find(h=>h.id===k)?.goal;
- for(let k of ['morning','noon','evening'])v[k]=p.reminders.find(r=>r.type===setupFields[k][1])?.time;
+ for(const k of ['morning','noon','evening']){
+  const r=p.reminders.find(r=>r.type===setupFields[k][1]);
+  v[k]=r?.unset?'':r?.time
+ }
  return v
 }
 function profileForm(id){
@@ -14,7 +17,9 @@ function profileForm(id){
  sheet(m?'Проверить изменения':'Мои данные',note('Изменения сохранятся только в текущем профиле. Если изменишь вес, запишу замер за '+stamp(today())+'. Уведомления включаются отдельно.')+form('profileEdit',(m?'':fld('nickname','Имя или псевдоним',p.name,'text','required maxlength="64" autocomplete="off"'))+Object.entries(setupFields).map(([k,[title,min,max]])=>{
  let x=updates[k],prev=v[k]??'';
  if(typeof x!=='string'&&typeof x!=='number'||!String(x).trim()||max&&!(+x>=min&&+x<=max)||min&&!max&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x))x=prev;
- return (String(prev)!==String(x)?`<strong>Было · ${esc(prev||'не задано')}</strong>`:'')+fld(k,title,x,max?'number':min?'time':'text',max?`min="${min}" max="${max}" step="0.1"`:'maxlength=200')
+ const help=k==='eng'?note('Если убрать минуты, цель перейдёт в архив. История сохранится.'):
+   k==='morning'?note('Убери время, чтобы отключить вопрос. Включить его можно в напоминаниях.'):'';
+  return help+(String(prev)!==String(x)?`<strong>Было · ${esc(prev||'не задано')}</strong>`:'')+fld(k,title,x,max?'number':min?'time':'text',max?`min="${min}" max="${max}" step="0.1"`:'maxlength=200')
  }).join('')+`<input type="hidden" name="proposalId" value="${esc(id||'')}">`,'Сохранить профиль'));
  const f=$('profileEdit');f.weighDay=today();f.previousWeight=String(v.weight??'');
  f.confirmWeight=!!m&&Object.hasOwn(updates,'weight')&&String(updates.weight)===f.elements.weight.value
@@ -22,6 +27,15 @@ function profileForm(id){
 function storeProfile(r){
  const f=$('profileEdit'),s=f.weighDay,recordWeight=f.confirmWeight||r.weight!==f.previousWeight;
  if(recordWeight&&s>today())return toast('День замера ещё не наступил. Открой профиль снова.');
+ const removed=p.studies.filter(h=>['eng','dev'].includes(h.id)&&r[h.id]==='');
+ if(removed.some(h=>p.focus?.id===h.id))return toast('Сначала заверши таймер занятия.');
+ if(removed.length&&!confirm('Убрать в архив цели «'+removed.map(h=>h.name).join('», «')+'»? История сохранится.'))return;
+ const paused=['morning','noon','evening'].filter(k=>{
+  const reminder=p.reminders.find(x=>x.type===setupFields[k][1]);
+  return r[k]&&reminder?.on&&r[k]!==reminder.time&&inQuiet(r[k])
+ });
+ if(paused.length&&!confirm('В тихие часы не придут вопросы «'+paused.map(k=>setupFields[k][0]).join('», «')+'». Сохранить время?'))return;
+ if(!confirmProfileGoals(r))return;
  if(r.nickname!=null){
   const name=r.nickname.trim();
   if(!name)return toast('Укажи имя профиля');
@@ -35,11 +49,18 @@ function storeProfile(r){
   if(s===today()||!getDay(today()).weight)p.body.weight=r.weight
  }
  for(let k of ['intent','level','language'])p[k]=r[k].trim();
+ for(const goal of removed)moveGoalToArchive('studies',goal);
  for(let k of ['eng','dev'])if(r[k]){
  let h=p.studies.find(x=>x.id===k);
- if(h)h.goal=+r[k];else p.studies.push({id:k,name:k==='eng'?'Английский':'Программирование',goal:+r[k]})
+ if(h)h.goal=+r[k];else restoreProfileGoal(k,+r[k])
  }
- for(let k of ['morning','noon','evening'])if(r[k])p.reminders.find(x=>x.type===setupFields[k][1]).time=r[k];
+ for(const k of ['morning','noon','evening']){
+  const reminder=p.reminders.find(x=>x.type===setupFields[k][1]);
+  if(!reminder)continue;
+  if(r[k]){reminder.time=r[k];delete reminder.unset}
+  else if(r[k]===''){reminder.unset=true;reminder.on=false}
+ }
+ if(!coachOptions().some(r=>r.on)){p.dialogue=false;p.coachAI=false}
  let m=p.messages.find(x=>x.id===r.proposalId);if(m)delete m.profile;
  if(p.autoPlan)recalculate();done('Профиль сохранён')
 }

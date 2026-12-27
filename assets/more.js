@@ -1,7 +1,7 @@
 'use strict';
 const kinds={vape:'Вейп',smoke:'Сигареты',drink:'Энергетики',alcohol:'Алкоголь'},units={sessions:'сеансов',puffs:'затяжек',ml:'мл',cigs:'сигарет',cans:'банок',servings:'эпизодов'},
  modeKey=k=>k==='vape'?(p.vapeMode||'sessions'):k==='drink'?'cans':k==='alcohol'?'servings':'cigs',
- habitBy=k=>p.habits.find(h=>h.tag===k),
+ habitBy=k=>p.habits.find(h=>h.tag===k)||archivedHabitByTag(k),
  validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(+new Date(s+'T12:00'))&&iso(new Date(s+'T12:00'))===s,
  dates=()=>Object.keys(p.days).filter(s=>s<=date).sort(),
  timestamp=()=>date+'T'+new Date().toTimeString().slice(0,5),
@@ -60,6 +60,7 @@ function quit(k){
  (date<=today()?`<div class="two-actions">${btn('one','+ '+quantity(unit==='ml'?.1:1,unit))}${btn('consume','Количество и время')}</div>`+
   btn('purchase',ic('basket')+' Только покупка','full row center'):'')+
  (date<=today()&&!consumed(d,k)?btn('clean',cleanDay(d,k)?'✓ День без · Снять отметку':'Отметить день без употребления','full outline'):'')+
+ personalStepButton(k)+
  (items.length?'<h2>Записи дня</h2>':'')+
  items.slice().reverse().map(e=>row(e.n?'clock':e.urge?'health':'basket',e.n?quantity(e.n,e.unit):e.urge?urgeEntryLabel(e):'Покупка',esc(e.at.slice(11))+' '+esc(e.note||'')+(e.paid?' · '+rub(e.paid):''),icon('delUse:'+e.id,'x','Удалить'))).join('')+
  habitBreakdown(k)+
@@ -172,8 +173,7 @@ function submitConsumption(r){
  if(logUse(n,r.memo.trim(),paid,0,at)&&state.purchase)toast('Покупка записана · '+rub(paid))
 }
 function promptChat(text,healthMode=false){
- if((draft||attachment)&&!confirm('Заменить черновик и убрать вложение?'))return;
- coachDraft=false;draft=text;medical=healthMode;attachment=selection='';go('chat');jump()
+ return startChatDraft(text,{medical:healthMode})
 }
 function points(d){
  let result=[Math.min(50,Math.round(training(d)/2)+Math.floor(stepsOf(d)/1000)),Math.min(60,Math.floor(d.study?.eng||0)),Math.min(60,Math.floor(d.study?.dev||0)),Object.values(d.habits||{}).filter(v=>v==='yes').length*5+(d.mood?5:0),Math.min(40,Math.floor(Object.entries(d.study||{}).reduce((t,[k,v])=>t+(['dev','eng'].includes(k)?0:v),0)))+(d.quiz?10:0)+(d.task?10:0)];
@@ -202,7 +202,7 @@ function year(){
  `<h2>Последние 365 дней</h2>${note(start+' — '+date)}`+
  row('book','Учёба',fmt(all.reduce((n,d)=>n+courseMins(d),0)/60)+' ч')+row('sport','Движение',fmt(all.reduce((n,d)=>n+training(d),0))+' мин · '+fmt(all.reduce((n,d)=>n+stepsOf(d),0))+' шагов')+
  (weights.length?row('bars','Вес',fmt(weights[0])+' → '+fmt(weights[weights.length-1])+' кг'):'')+
- p.habits.map(h=>row('goals',esc(h.name),all.filter(d=>d.habits[h.id]==='yes').length+' дн. · серия '+streak(d=>d.habits?.[h.id]==='yes',d=>d.habits?.[h.id]==='no'))).join('')+
+ historicalHabits(all).map(h=>row('goals',esc(h.name),all.filter(d=>d.habits[h.id]==='yes').length+' дн. · серия '+streak(d=>d.habits?.[h.id]==='yes',d=>d.habits?.[h.id]==='no'))).join('')+
  `<h2>Учёба по месяцам · часы</h2>`+bars(months.slice(0,6).map(x=>({...x,v:x.v/60})))+bars(months.slice(6).map(x=>({...x,v:x.v/60}))))
 }
 function bars(a){
@@ -214,23 +214,114 @@ function bars(a){
 const vocab=[['habit','привычка'],['to improve','улучшать'],['effort','усилие'],['consistent','последовательный'],['to achieve','достигать'],['to avoid','избегать'],['progress','прогресс'],['challenge','испытание'],['to debug','отлаживать'],['requirement','требование'],['performance','производительность'],['solution','решение'],['to deploy','развёртывать'],['to learn','учиться'],['feature','функция'],['to explain','объяснять'],['strength','сила'],['choice','выбор'],['to focus','сосредоточиться'],['recovery','восстановление'],['schedule','расписание'],['to support','поддерживать'],['to compare','сравнивать'],['balance','равновесие'],['to explore','исследовать'],['to design','проектировать'],['deadline','крайний срок'],['feedback','обратная связь'],['to build','создавать'],['to review','повторять']];
 const challenges=['Верни сумму чётных чисел в списке. Проверь пустой список.','Найди самое частое слово в строке без учёта регистра.','Удали дубликаты из массива с сохранением порядка.','Реализуй двоичный поиск и проверь крайние значения.','Сгруппируй записи дневника по датам.','Напиши функцию проверки сбалансированных скобок.','Найди непрерывную серию дней с занятиями.','Составь тесты калькулятора стоимости корзины со скидкой.','Реализуй очередь задач с тремя приоритетами.','Прочитай JSON с занятиями, обработай пропущенные поля и подсчитай минуты.'];
 const projects=['Консольный список задач с сохранением в файл','Карточки для изучения слов с повторением','Дневник тренировок с фильтрами и графиками','Планировщик учёбы с тестами и документацией'];
+// The same next date also protects cards from older profiles. Every scored answer
+// schedules a later day, so reopening a word cannot advance it twice today.
+function nextReview(n){
+ const next=p.cards[n]?.next;
+ return validDate(next)?next:''
+}
+function wordSchedule(){
+ return vocab.map((_,n)=>({n,next:nextReview(n)})).filter(c=>c.next).sort((a,b)=>a.next.localeCompare(b.next))
+}
+function dueCards(queue=wordSchedule()){
+ return isToday()?queue.filter(c=>c.next<=date).map(c=>c.n):[]
+}
+function scoresToday(n){
+ const next=nextReview(n);
+ return isToday()&&(!next||next<=date)
+}
+function wordPracticeHint(n){
+ if(!isToday())return 'За прошлую дату можно потренироваться. График не изменится.';
+ if(!scoresToday(n))return 'График не изменится. Повторение · '+stamp(nextReview(n));
+ return 'Для этого слова учту только первый ответ за день.'
+}
 function learn(){
- let d=day(),i=Math.floor(Date.parse(date)/86400000),n=((i%vocab.length)+vocab.length)%vocab.length;
+ const d=day(),i=Math.floor(Date.parse(date)/86400000),n=((i%vocab.length)+vocab.length)%vocab.length;
  currentWord=n;
- let due=vocab.map((v,j)=>j).filter(j=>p.cards[j]?.next<=date),task=challenges[Math.abs(i)%challenges.length],level=p.level||'A2',lang=p.language||'Python';
- sheet('Обучение',`<div class="hero">${note('Слово дня · '+stamp(date))}<div class="big">${vocab[n][0]}</div>${note(vocab[n][1])}
- ${btn('quiz:'+n,d.quiz?'Повторить тест':'Мини-тест','action full')}${btn('review','К повторению · '+due.length,'outline full')}</div>`+
- note('Правильных ответов с первой попытки · '+dates().filter(s=>getDay(s).quiz==='ok').length+' из '+dates().filter(s=>getDay(s).quiz).length)+
+ const queue=wordSchedule(),due=dueCards(queue),task=challenges[Math.abs(i)%challenges.length],level=p.level||'A2',lang=p.language||'Python';
+ const attempts=dates().filter(s=>getDay(s).quiz);
+ const quizAction=date<=today()?btn('quiz:'+n,scoresToday(n)?'Мини-тест':'Потренироваться','action full')+
+  note(wordPracticeHint(n)):
+  note('Для тренировки выбери сегодняшний или прошлый день.');
+ sheet('Обучение',`<div class="hero">${note('Слово дня · '+stamp(date))}<div class="big" lang="en">${vocab[n][0]}</div>${note(vocab[n][1])}
+ ${quizAction}</div>`+
+ (due.length?btn('review','К повторению · '+due.length,'outline full'):
+  isToday()&&queue.length&&queue[0].n!==n?note('Ближайшее повторение · '+stamp(queue[0].next)):'')+
+ (attempts.length?note('Дней с верным первым ответом · '+attempts.filter(s=>getDay(s).quiz==='ok').length+' из '+attempts.length):'')+
  btn('practice','Диалог на английском · '+esc(level),'full')+btn('program','Мой учебный план с ИИ','full')+
  `<h2>Задача дня · ${esc(lang)}</h2><p>${esc(task)}</p>`+
- form('solution',`<label>Твоё решение<textarea rows="5" name="code" spellcheck="false" maxlength=3000 required>${esc(d.code)}</textarea></label>`,'Сохранить решение')+
- (d.code?btn('reviewCode','Проверить с ИИ и разобрать ошибки','outline full')+btn('codeTask',d.task?'✓ Выполнено':'Отметить выполнение','full'):'')+
+ form('solution',`<label>Твоё решение<textarea rows="5" name="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" maxlength="3000" required></textarea></label>`,'Сохранить решение')+
+ btn('reviewCode','Проверить с ИИ','outline full')+
+ note('Сначала открою черновик. Удали ключи и пароли перед отправкой.')+
+ btn('codeTask','Отметить выполнение','full')+
  `<details><summary>Уровень и язык программирования</summary>${form('learning',fld('level','Английский',level,'text','required maxlength=15')+fld('language','Программирование',lang,'text','required maxlength=32'))}</details>`+
- note('Время отмечай в «Учёбе». Для диалога с продолжением включай отправку контекста перед запросом.'))
+ note('Время отмечай в «Учёбе». Для диалога с продолжением включай отправку контекста перед запросом.'));
+ const f=$('solution');
+ f.exercise={profile:p.id,day:date,task,lang};
+ f.elements.code.value=d.code||'';
+ f.elements.code.readOnly=date>today();
+ f.initial=draftSignature(f);
+ f.addEventListener('input',updateSolution);
+ updateSolution()
+}
+function updateSolution(){
+ const f=$('solution'),d=getDay(date);
+ const changed=draftSignature(f)!==f.initial;
+ const empty=!f.elements.code.value.trim()||date>today();
+ const review=$('sheet').querySelector('[data-act=reviewCode]'),task=$('sheet').querySelector('[data-act=codeTask]');
+ const saveButton=f.querySelector('.action');
+ saveButton.disabled=empty||!changed;
+ const label=d.code&&!changed?'Решение сохранено':'Сохранить решение';
+ if(saveButton.textContent!==label)saveButton.textContent=label;
+ review.disabled=empty;
+ const request=changed?'Сохранить и проверить с ИИ':'Проверить с ИИ';
+ if(review.textContent!==request)review.textContent=request;
+ task.hidden=!d.code||date>today();
+ task.textContent=d.task?'✓ Выполнено':'Отметить выполнение';
+ task.setAttribute('aria-pressed',String(!!d.task))
+}
+function saveSolution(review=false){
+ const f=$('solution'),exercise=f?.exercise;
+ if(!exercise||exercise.profile!==p.id||exercise.day!==date||date>today())return;
+ const code=f.elements.code.value;
+ if(!code.trim()||code.length>3000)return toast('Проверь решение. Максимум 3000 символов.');
+ if(draftSignature(f)!==f.initial){
+  day().code=code;
+  if(!save())return;
+  f.initial=draftSignature(f);updateSolution()
+ }
+ if(!review)return toast('Решение сохранено');
+ startChatDraft('Проверь решение на '+exercise.lang+'. Объясни ошибки, сложность и предложи тесты. Задача: '+
+  exercise.task+'\n'+code,{coach:true})
 }
 function quiz(n){
+ if(!Number.isInteger(n)||!vocab[n]||date>today())return;
  currentWord=n;
- sheet('Выбери перевод',`<div class="big">${vocab[n][0]}</div>`+[n,(n+7)%vocab.length,(n+13)%vocab.length].sort((a,b)=>vocab[a][1].localeCompare(vocab[b][1])).map(j=>btn('guess:'+j,vocab[j][1],'full')).join(''))
+ const choices=[n,(n+7)%vocab.length,(n+13)%vocab.length].sort((a,b)=>vocab[a][1].localeCompare(vocab[b][1]));
+ sheet('Выбери перевод',`<section id="wordQuiz" role="group" aria-labelledby="wordPrompt">
+   <div id="wordPrompt" lang="en" class="big">${vocab[n][0]}</div>
+   ${choices.map(j=>btn('guess:'+j,vocab[j][1],'full')).join('')}
+  </section>`+note(wordPracticeHint(n)));
+ $('wordQuiz').question={word:n,profile:p.id,day:date,choices}
+}
+function answerWord(choice){
+ const q=$('wordQuiz')?.question;
+ if(!q||q.profile!==p.id||q.day!==date||!q.choices.includes(choice))return;
+ const n=q.word,good=choice===n,scored=scoresToday(n);
+ if(scored){
+  const prev=Number(p.cards[n]?.level);
+  const level=good?Math.min(4,(Number.isInteger(prev)&&prev>=0?prev:0)+1):0;
+  p.cards[n]={level,next:shift(date,[1,2,4,7,14][level])};
+  day().quiz||=good?'ok':'again';
+  if(!save())return
+ }
+ const next=nextReview(n),due=dueCards();
+ const info=scored?'Следующее повторение · '+stamp(next):'Тренировка. Первая попытка и график не изменились.';
+ sheet(good?'Верно!':'Правильный перевод',
+  card(`<span lang="en">${vocab[n][0]}</span> — ${vocab[n][1]}`)+note(info)+
+  (!good?btn('quiz:'+n,'Повторить сейчас','outline full'):'')+
+  (due.length?btn('review','Следующее слово · ещё '+due.length,'action full'):'')+
+  btn('learn','К занятиям',due.length?'outline full':'action full'))
 }
 function mood(){
  let d=day(),m=d.mood||{},all=dates().filter(s=>s>=shift(date,-29)&&getDay(s).mood),mean=(key,test)=>{let a=all.map(getDay).filter(test);return a.length?fmt(a.reduce((n,d)=>n+d.mood[key],0)/a.length)+' ('+a.length+' дн.)':'—'},
@@ -301,6 +392,7 @@ function extraClick(act,id,n){
  case 'clean':{
   if(date>today()||consumed(day(),quitMode))return;
   const {id}=ensureHabit(quitMode),marks=day().habits;
+  supersedeChat(date,'habit',id);
   if(marks[id]==='yes')delete marks[id];else marks[id]='yes';
   if(save()){render();quit(quitMode)}
   break
@@ -321,16 +413,13 @@ function extraClick(act,id,n){
  case 'learn':learn();break;
  case 'quiz':quiz(+id);break;
  case 'review':{
- let due=Object.keys(p.cards).filter(i=>p.cards[i].next<=date).sort((x,y)=>p.cards[x].next.localeCompare(p.cards[y].next));
- if(due.length)quiz(+due[0]);else toast('Нет слов к повторению');break}
- case 'guess':{
- let good=+id===currentWord,c=p.cards[currentWord]||{},level=good?Math.min(4,(c.level||0)+1):0;
- p.cards[currentWord]={level,next:shift(date,[1,2,4,7,14][level])};day().quiz||=good?'ok':'again';save();
- sheet(good?'Верно!':'Повторим ещё раз',card(vocab[currentWord].join(' — '))+note('Повторение · '+p.cards[currentWord].next)+btn('learn','К занятиям','action full'));break}
+ const due=dueCards();
+ if(due.length)quiz(due[0]);else toast('Нет слов к повторению');break}
+ case 'guess':answerWord(+id);break;
  case 'practice':promptChat('Проведи короткую беседу на английском уровня '+(p.level||'A2')+' о моём дне. Задавай по одному вопросу и объясняй ошибки на русском.');break;
  case 'program':promptChat('Составь персональный план на неделю. Английский '+(p.level||'A2')+', программирование '+(p.language||'Python')+'. '+p.studies.map(h=>h.name+' '+h.goal+' мин в день').join(', ')+'. Начни с уточнения уровня и предложи мини-проект.');break;
- case 'reviewCode':promptChat('Проверь решение на '+(p.language||'Python')+'. Объясни ошибки, сложность и предложи тесты. Задача: '+challenges[Math.abs(Math.floor(Date.parse(date)/86400000))%challenges.length]+'\n'+day().code);break;
- case 'codeTask':day().task=!day().task;save();learn();break;
+ case 'reviewCode':saveSolution(true);break;
+ case 'codeTask':if($('solution')&&day().code){day().task=!day().task;if(save())updateSolution()}break;
 
  case 'sync':sync();break;
  case 'grantWatch':Ritm.watch('',date,true);break;
@@ -348,15 +437,14 @@ function extraForm(id,r){
  switch(id){
  case 'baseUsage':p.bases[modeKey(quitMode)]={normal:+r.normal,price:+r.price};save();quit(quitMode);break;
  case 'consumeForm':submitConsumption(r);break;
+ case 'personalStepEdit':savePersonalStep(r);break;
  case 'urgeForm':if(date>today())return toast('Дата ещё не наступила');logUse(0,r.memo.trim(),0,+r.urge);break;
  case 'pauseForm':saveUrgePause(r);break;
  case 'moodForm':d.mood={...r,time:secondsNow(),feel:+r.feel,stress:+r.stress,energy:+r.energy};save();render();mood();break;
  case 'measures':if(r.lift&&!r.exercise.trim())return toast('Укажи упражнение');
  if(r.weight)d.weight=+r.weight;delete r.weight;d.body=r;save();render();body();break;
  case 'learning':if(!safeToClose())return;p.level=r.level;p.language=r.language;save();learn();break;
- case 'solution':{
- const y=$('sheet').scrollTop;d.code=r.code;
- if(save()){learn();$('sheet').scrollTop=y;toast('Решение сохранено')}break}
+ case 'solution':saveSolution();break;
  case 'remember':p.memory=r.memory;done('Память обновлена');break;
  case 'backupForm':case 'recover':
  if(id==='backupForm'&&r.password!==r.confirm)return toast('Пароли не совпадают');

@@ -82,9 +82,11 @@ public class Main extends Activity {
   if(!ready||!unlocked)return;
   int id=getIntent().getIntExtra("notice",-1);
   String ref=getIntent().getStringExtra("noticeRef");
+  long at=getIntent().getLongExtra("noticeAt",0);
+  getIntent().removeExtra("noticeAt");
   getIntent().removeExtra("notice");
   getIntent().removeExtra("noticeRef");
-  if(id>=0&&id<TITLES.length)emit("openNotice",""+id,noticeRef(ref));
+  if(id>=0&&id<TITLES.length)emit("openNotice",""+id,noticeRef(ref),at);
  }
  AlertDialog keyDialog,confirmation;
  Button lock;
@@ -159,8 +161,10 @@ public class Main extends Activity {
 
  public void onBackPressed(){if(!unlocked){moveTaskToBack(true);return;}w.evaluateJavascript("window.back&&back()",null);}
  @JavascriptInterface public void closeApp(){runOnUiThread(()->moveTaskToBack(true));}
- void emit(String name,String id,String val){
-   runOnUiThread(()->{if(!isDestroyed())w.evaluateJavascript("window."+name+"&&window."+name+"("+JSONObject.quote(id)+","+JSONObject.quote(val)+")",null);});
+ void emit(String name,String id,String val){emit(name,id,val,0);}
+ void emit(String name,String id,String val,long when){
+  String args=JSONObject.quote(id)+","+JSONObject.quote(val)+(when>0?","+when:"");
+  runOnUiThread(()->{if(!isDestroyed())w.evaluateJavascript("window."+name+"&&window."+name+"("+args+")",null);});
  }
  synchronized SecretKey secret() throws Exception{
   KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
@@ -462,13 +466,13 @@ public class Main extends Activity {
  static String noticeRef(String ref){
   return ref!=null&&ref.matches("[a-z0-9]{5,40}")?ref:"";
  }
- static void notifyNow(Context c,int id,String ref){
+ static void notifyNow(Context c,int id,String ref,long when){
   NotificationManager n=c.getSystemService(NotificationManager.class);
   n.createNotificationChannel(new NotificationChannel("daily","Ритм дня",NotificationManager.IMPORTANCE_DEFAULT));
   if(!n.areNotificationsEnabled())return;
   int icon=c.getResources().getIdentifier("icon","drawable",c.getPackageName());
   // Distinct intents keep two notes or lessons of the same kind independently tappable.
-  Intent intent=new Intent(c,Main.class).putExtra("notice",id).putExtra("noticeRef",ref);
+  Intent intent=new Intent(c,Main.class).putExtra("notice",id).putExtra("noticeRef",ref).putExtra("noticeAt",when);
   if(!ref.isEmpty())intent.setAction(c.getPackageName()+".NOTICE."+ref);
   PendingIntent open=PendingIntent.getActivity(c,id,intent,
    PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
@@ -485,7 +489,7 @@ public class Main extends Activity {
   }
  }
  @JavascriptInterface public void sampleNotice(){
-  if(unlocked&&allowed())notifyNow(this,17,"");
+  if(unlocked&&allowed())notifyNow(this,17,"",0);
  }
  static synchronized void schedule(Context c,boolean show){
   AlarmManager am=c.getSystemService(AlarmManager.class);
@@ -495,7 +499,7 @@ public class Main extends Activity {
   long now=System.currentTimeMillis(),next=Long.MAX_VALUE;
   long due=sp.getLong("due",0);
   long floor=show&&due>0&&due<=now?Math.max(now-3600000,due-1):now;
-  java.util.Map<String,Integer> fire=new java.util.LinkedHashMap<>();
+  java.util.Map<String,Long> fire=new java.util.LinkedHashMap<>();
   ZoneId zone=ZoneId.systemDefault();
   try{
    JSONArray list=new JSONArray(sp.getString("items","[]"));
@@ -510,7 +514,7 @@ public class Main extends Activity {
     if(!time.isEmpty()) at=NoticeTime.next(floor,zone,date,time,days,skip);
     if(at>floor&&at<=now&&!NoticeTime.quiet(now,zone,item.optString("quietStart"),item.optString("quietEnd"))){
      String ref=noticeRef(item.optString("ref",""));
-     fire.put(type+":"+ref,type);
+     fire.put(type+":"+ref,at);
     }
     if(at<=now&&!time.isEmpty()&&date.isEmpty()) at=NoticeTime.next(now,zone,date,time,days,skip);
     if(at>now&&at<next)next=at;
@@ -518,9 +522,10 @@ public class Main extends Activity {
   }catch(Exception ignored){}
   sp.edit().putLong("due",next).apply();
   if(next!=Long.MAX_VALUE)am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);
-  for(java.util.Map.Entry<String,Integer> entry:fire.entrySet()){
+  for(java.util.Map.Entry<String,Long> entry:fire.entrySet()){
    String key=entry.getKey();
-   notifyNow(c,entry.getValue(),key.substring(key.indexOf(':')+1));
+   int separator=key.indexOf(':');
+   notifyNow(c,Integer.parseInt(key.substring(0,separator)),key.substring(separator+1),entry.getValue());
   }
  }
 

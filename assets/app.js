@@ -77,7 +77,7 @@ function sheet(title,html){
  $('sheet').innerHTML=`<div class="split"><h2 id="sheetTitle" tabindex="-1">${title}</h2>${icon('hide','x','Закрыть')}</div>${html}`;
  $('shade').hidden=false;document.body.style.overflow='hidden';$('sheet').scrollTop=0;
  for(const form of $('sheet').querySelectorAll('form')){
-  if(['profileEdit','noteEdit','solution','moodForm','myProject','remember','food','taskEdit','appointment','consumeForm','goal','survey','analysis','finishTask'].includes(form.id))form.initial=draftSignature(form)
+  if(['profileEdit','noteEdit','solution','moodForm','myProject','remember','food','taskEdit','appointment','alarmForm','quiet','consumeForm','goal','survey','analysis','finishTask'].includes(form.id))form.initial=draftSignature(form)
  }
  $('sheetTitle').focus({preventScroll:true})
 }
@@ -85,9 +85,12 @@ function inQuiet(t){let [a,b]=p.quiet;return a===b?false:a<b?t>=a&&t<b:t>=a||t<b
 function plan(){
  let list=[];
  if(p){
-  for(let r of p.reminders)if(r.on&&!inQuiet(r.time))list.push({type:r.type,time:r.time,days:r.days,skip:repeatSkips(r)});
+  for(const r of p.reminders)if(r.on&&!inQuiet(r.time)){
+   const signal=scheduleSignal(r);
+   if(signal.days)list.push(signal)
+  }
   for(let v of p.visits)if(!v.done&&!v.muted){
-   const when=new Date(+new Date(v.when)-v.lead*60000);
+   const when=visitAlarmDate(v);
    if(Number.isFinite(+when)&&+when>Date.now()&&!inQuiet(when.toTimeString().slice(0,5)))list.push({type:5,ref:v.id,date:iso(when),time:when.toTimeString().slice(0,5)})
   }
   if(p.focus&&p.focus.paused==null)list.push({type:6,at:p.focus.end});
@@ -142,7 +145,7 @@ function goals(){
    `<div class="empty-day">${reef('listen','medium-pet',true)}<h2>С чего начнём?</h2>${note('Выбери одну привычку. Пропущенный день можно оставить пустым.')}</div>`+
    btn('edit',ic('plus')+' Добавить свою привычку','full action')+
    miniTitle('Готовые трекеры')+rows(picks))+
-  (p.habits.length?btn('survey','Подвести итоги дня','full action'):'')+
+   (p.habits.length?btn('survey','Подвести итоги дня','full action'):'')+goalArchiveButton('habits')+
   miniTitle('Обзор')+rows(selectionRow('week','bars','Моя неделя','История по дням')+
    selectionRow('go:study','book','Учёба и таймер','Предметы и цели','purple')+
    selectionRow('alerts','bell','Напоминания','Дни недели и тихие часы'))
@@ -175,10 +178,12 @@ function visit(id){
  sheet('Визит',form('appointment',fld('title','К кому',r?.title||'Психолог','text','required maxlength=80')+
  fld('when','Дата и время',r?.when||date+'T18:00','datetime-local')+
  checkRow('notice','Напомнить о визите',!r?.muted)+
- num('lead','За сколько минут',r?.lead??60,10080)+
+ fld('lead','За сколько минут',r?.lead??60,'number','min=0 max=10080 required')+
+ '<p id="visitSignal" role="status" class="muted"></p>'+
  fld('mins','Длительность визита, мин',r?.mins||30,'number','min=1 max=1440 required')+
  `<label class="row"><input type="checkbox" name="done" ${r?.done?'checked':''}>Визит состоялся</label>`+
- fld('info','Заметка',r?.info,'text','maxlength=600')+note('Напоминание придёт только до будущего визита, если выбранное время ещё не прошло.'))+(id?btn('delVisit:'+id,'Удалить','ghost full'):''))
+ fld('info','Заметка',r?.info,'text','maxlength=600'))+(id?btn('delVisit:'+id,'Удалить','ghost full'):''));
+ $('appointment').addEventListener('input',updateVisitHint);updateVisitHint()
 }
 function lab(r={}){
  editId=r.id;
@@ -189,7 +194,7 @@ function lab(r={}){
  (history.length>1?history.map(l=>`<p>${esc(l.date)} · ${esc(l.value)} ${esc(l.unit)}</p>`).join(''):''))
 }
 function overview(){showStats()}
-function reminderName(r){return remNames[r.type]||r.name||'Моя цель'}
+function reminderName(r){return remNames[r.type]||r.name||topicInfo[scheduleSubject(r)]?.[0]||'Моя цель'}
 function reminderLabel(r){
  const days=r.days==='1234567'?'каждый день':r.days==='12345'?'будни':r.days==='67'?'выходные':[...r.days].map(n=>week[n-1]).join(' ');
  return (r.on?'':'Выкл. · ')+r.time+(days?' · '+days:'')+(r.on&&inQuiet(r.time)?' · тихие часы':'')
@@ -200,9 +205,10 @@ function alerts(){
  const list=records=>rows(records.map(r=>selectionRow('alarm:'+p.reminders.indexOf(r),r.type===19?'headphones':[4,8,9].includes(r.type)?'chat':'bell',
     reminderName(r),reminderLabel(r),r.on?'mint':'purple')).join(''));
  const allowed=Ritm.allowed();
+ const visits=p.visits.filter(mutedVisit).length;
  const tasks=p.tasks.filter(t=>taskAlert(t)).length,notes=p.notes.filter(n=>n.reminder&&notifyOK(n.reminder.slice(0,10),n.reminder.slice(11))).length;
  sheet('Напоминания',
-  (!allowed?note('Уведомления выключены. Все дела останутся в плане.')+btn('permit','Разрешить в Android','full action'):'')+
+  '<div id="alertAccess">'+accessTips(allowed)+'</div>'+
   (enabled.length?miniTitle('По расписанию')+list(enabled):
     list(idle.slice(0,2))+note('Выбери подходящее время и дни. Остальные напоминания можно оставить выключенными.'))+
   (idle.length>(enabled.length?0:2)?'<details><summary>Другие напоминания</summary>'+list(idle.slice(enabled.length?0:2))+'</details>':'')+
@@ -211,17 +217,27 @@ function alerts(){
    selectionRow('noteRemind','edit','Заметка с напоминанием','', 'purple')+
    selectionRow('coaching','wave','Вопросы Рифа','Утром, днём или вечером'))+
   miniTitle('Тихие часы')+
+  (visits?note('В тихие часы попадают напоминания о визитах · '+visits+'. Изменить время можно в «Здоровье».'):'')+
   form('quiet',`<div class="twin">${fld('start','С',p.quiet[0],'time')}${fld('end','До',p.quiet[1],'time')}</div>`+
    note('Одинаковое время отключает тихие часы. Таймер работает всегда.'),'Сохранить часы')+
   note('Сигналы относятся к текущему профилю. Android может доставить их с задержкой.')+
-  (allowed?btn('tryNotice','Проверить уведомление','full outline')+btn('permit','Настройки Android','full ghost'):''))
+  '<div id="alertActions">'+alertActions(allowed)+'</div>')
 }
-function alarm(i){
- editId=i;let r=p.reminders[i]||{on:true,type:7,time:'12:00',days:'1234567'};
- sheet(esc(remNames[r.type]||'Своя цель'),(r.type===19?note('Риф предложит выбрать предмет. Дни с запланированным уроком Duolingo пропускаются.'):'')+form('alarmForm',(r.type===7?fld('name','Название',r.name):'')+
- `<label class="row"><input name="on" type="checkbox" ${r.on?'checked':''}>Включить</label>`+fld('time','Время',r.time,'time')+
- `<div class="row wrap">${week.map((v,j)=>`<label>${v}<input name="days" type="checkbox" value="${j+1}" ${r.days.includes(j+1)?'checked':''}></label>`).join('')}</div>`+note('Названия личных целей скрыты в системном уведомлении.'))+
- (r.type===7&&p.reminders[i]?btn('delAlarm:'+i,'Удалить','ghost full'):''))
+function alarm(i,preset){
+ editId=i;
+ const r=p.reminders[i]||preset||{on:true,type:7,time:'12:00',days:'1234567'};
+ const own=r.type===7;
+ const topic=r.type===19?note('Риф предложит выбрать предмет. Дни с запланированным уроком Duolingo пропускаются.'):'';
+ sheet(esc(remNames[r.type]||'Своё расписание'),topic+form('alarmForm',
+  (own?fld('name','Название',r.name,'text','required maxlength=100'):'')+
+  checkRow('on','Включить',r.on)+fld('time','Время',r.time,'time')+
+  `<fieldset class="repeat-days"><legend>Дни недели</legend><div>${week.map((v,j)=>`<label>
+    <input name="days" type="checkbox" value="${j+1}" ${r.days.includes(j+1)?'checked':''} aria-label="${['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'][j]}">
+    <span>${v}</span></label>`).join('')}</div></fieldset>`+
+  (own?repeatTarget(r):'')+(r.hint?note(esc(r.hint)):''))+
+  (own&&p.reminders[i]?btn('delAlarm:'+i,'Удалить','ghost full'):''));
+ $('alarmForm').addEventListener('change',repeatHelp);repeatHelp();
+ $('alarmForm').initial=draftSignature($('alarmForm'))
 }
 function targetShop(){return !!(p&&Ritm.targetShop?.(p.id))}
 function apiAsk(id,token,request){
@@ -264,7 +280,7 @@ function settings(){
     note('Все профили доступны после разблокировки Android. Дневник и ключи зашифрованы. При удалении приложения данные исчезнут. Ключи в копию не входят.')+
     btn('backup','Создать копию','full outline')+btn('recover','Восстановить в новый профиль','full')+
     (Ritm.removeProfile?btn('removeLocal','Удалить этот профиль','ghost danger full'):'')+'</details>'+
-  miniTitle('Обновления')+note('Rhythm 3.2.0 · Перед установкой проверяются подпись, пакет и версия.')+
+  miniTitle('Обновления')+note('Rhythm 3.3.0 · Перед установкой проверяются подпись, пакет и версия.')+
   btn('update','Проверить обновления','full action')+'<div role="status" id="updateInfo"></div>'+btn('repo',esc(db.repo),'full ghost')+
   btn('showTour','Где какие кнопки?','outline full')+btn('guide:0','Как пользоваться Rhythm','full')+note('Напоминания включены для открытого профиля. Автоматической синхронизации с другими устройствами нет.'))
 }
@@ -325,11 +341,11 @@ function send(){
   request.text={format:{type:'json_schema',name:'menu',strict:true,schema:menuSchema}};
   request.max_output_tokens=5500
  }
- let token=uid();pending={token,menu,referenceDay:today(),coach:coachDraft,plain:!menu&&lite(),date,source:provider(),medical:medical||includeHealth,allowLog:!includeHealth&&!!$('aiLog')?.checked,text:text+(attachment?' [вложение]':''),original:draft};
- hide();coachDraft=false;apiAsk(p.id,token,request);draft='';attachment='';medical=false;render();jump()
+ let token=uid();pending={token,menu,referenceDay:today(),coach:coachDraft,plain:!menu&&lite(),date,source:provider(),medical:medical||includeHealth,allowLog:!includeHealth&&!!$('aiLog')?.checked,text:text+(attachment?' [вложение]':''),original:draft,file:attachment,transcript};
+ hide();setCurrentDraft(null);apiAsk(p.id,token,request);render();jump()
 }
-window.picked=(token,v)=>{if(token===photoToken)return receivePhoto(token,v);if(token!==selection||!p)return;selection='';if(!v)return toast('Выбери фото или PDF до 6 МБ');attachment=v;render();jump()};
-window.failure=(token,msg)=>{if(autoResponse(token,''))return;if(token!==pending?.token)return;if(!draft){draft=pending.original;coachDraft=pending.coach}pending=null;render();if(targetShop()&&/401|402|429/.test(msg))balancePanel();toast(msg)};
+window.picked=(token,v)=>{if(token===photoToken)return receivePhoto(token,v);if(!token||token!==selection||!p)return;selection='';if(!v)return toast('Выбери фото или PDF до 6 МБ');attachment=v;render();jump()};
+window.failure=(token,msg)=>{if(autoResponse(token,''))return;if(token!==pending?.token)return;recoverQuestion(pending);pending=null;render();if(targetShop()&&/401|402|429/.test(msg))balancePanel();toast(msg)};
 window.answer=(token,val)=>{if(autoResponse(token,val))return;
  if(token!==pending?.token)return;
  try{
@@ -354,7 +370,7 @@ function recordProposal(){
  else proposal.msg.labs.splice(proposal.index,1);
  proposal=null
 }
-document.addEventListener('input',e=>{if(e.target.id==='draft'){draft=e.target.value;if(!draft&&coachDraft){coachDraft=false;document.querySelector('[data-act="clearCoach"]')?.remove()}resizeDraft();route()}});
+document.addEventListener('input',e=>{if(e.target.id==='draft'){draft=e.target.value;resetEmptyDraft();resizeDraft();route()}});
 document.addEventListener('change',e=>{
  let t=e.target;
  if(t.name==='basis')$('portion').hidden=t.value==='1';
@@ -366,14 +382,15 @@ document.addEventListener('click',e=>{
  let b=e.target.closest('[data-act]');if(!b)return;
  let [act,id,n]=b.dataset.act.split(':');
  if(act==='hide')return dismissSheet();
- if(($('solution')&&['practice','program','quiz','review','reviewCode','codeTask'].includes(act)||$('myProject')&&act==='projectList')&&!safeToClose())return;
+ if($('quiet')&&!['permit','tryNotice'].includes(act)&&!safeToClose())return;
+ if(($('solution')&&['practice','program','quiz','review'].includes(act)||$('myProject')&&act==='projectList')&&!safeToClose())return;
  if(act==='login')return login(id);
  if(!p)return;
- if(['addWater','addCoffee','mark','one','clean','guess','codeTask','progressPic'].includes(act)&&!allowEntry())return;
- if(wizardClick(act,id)||projectClick(act,id)||insightClick(act,id)||rhythmClick(act,id,n)||planClick(act,id)||dayClick(act,id)||connectionClick(act,id)||supportChatClick(act,id)||foodClick(act,id,n)||reefChatClick(act,id,n))return;
+ if(['addWater','addCoffee','mark','one','clean','guess','reviewCode','codeTask','progressPic'].includes(act)&&!allowEntry())return;
+ if(wizardClick(act,id)||projectClick(act,id)||insightClick(act,id)||rhythmClick(act,id,n,b)||planClick(act,id)||dayClick(act,id)||connectionClick(act,id)||supportChatClick(act,id)||foodClick(act,id,n)||reefChatClick(act,id,n))return;
  const d=day();
  switch(act){
- case 'logout':login();break;
+ case 'logout':if(confirmExit())login();break;
  case 'discardVoice':Ritm.discardVoice();voiceCancelled();break;
  case 'voice':voiceInput();break;
  case 'models':models();break;
@@ -395,19 +412,26 @@ document.addEventListener('click',e=>{
  case 'alerts':alerts();break;
  case 'permit':Ritm.permit();break;
  case 'alarm':alarm(id==null?p.reminders.length:+id);break;
- case 'delAlarm':p.reminders.splice(+id,1);save();alerts();break;
+ case 'delAlarm':
+  if(p.reminders[+id]?.type===7&&confirm('Удалить это расписание? Отмеченные занятия останутся в дневнике.')){
+   p.reminders.splice(+id,1);if(done())alerts()
+  }
+  break;
  case 'intent':sheet('Мой ориентир',form('intention',fld('intent','Чего хочешь добиться?',p.intent||'Стать сильнее и следить за весом')+num('loss','Личная цель снижения веса, кг (необязательно)',p.loss||'',300,0,'')+note('Срок и дефицит не назначаются. Обсуди подходящую цель с врачом.')));break;
  case 'target':target();break;
  case 'meal':proposal=null;meal(d.food.find(r=>r.id===id));break;
  case 'delFood':if(confirm('Удалить блюдо?')){d.food=d.food.filter(r=>r.id!==id);done()}break;
  case 'delMove':if(confirm('Удалить занятие?')){d.moves=d.moves.filter(r=>r.id!==id);done()}break;
  case 'survey':survey();break;
- case 'habit':sheet(esc(p.habits.find(h=>h.id===id).name),['Да','Нет','Пропустить','Снять отметку'].map((t,i)=>btn('mark:'+id+':'+['yes','no','skip',''][i],t,i===0?'action full':'full')).join(''));break;
- case 'mark':if(n==='yes'&&consumed(d,p.habits.find(h=>h.id===id)?.tag))return toast('Сначала проверь записи употребления');d.habits[id]=n;done();break;
+ case 'habit':{
+  const h=p.habits.find(t=>t.id===id);
+  if(!h)return archivedGoalInfo('habits',id);
+  sheet(esc(h.name),['Да','Нет','Пропустить','Снять отметку'].map((t,i)=>btn('mark:'+id+':'+['yes','no','skip',''][i],t,i===0?'action full':'full')).join(''));break}
+ case 'mark':{
+  const h=p.habits.find(t=>t.id===id);if(!h)return;
+  if(n==='yes'&&consumed(d,h.tag))return toast('Сначала проверь записи употребления');supersedeChat(date,'habit',id);d.habits[id]=n;done();break}
  case 'edit':editGoal(id);break;
- case 'archive':
- if(p.focus?.id===id)return toast('Сначала заверши таймер');
- if(confirm('Убрать цель из текущего списка?')){p.habits=p.habits.filter(h=>h.id!==id);p.studies=p.studies.filter(h=>h.id!==id);done()}break;
+ case 'archive':archiveGoal(id);break;
  case 'minutes':editStudyTime(id);break;
  case 'studyGoal':createStudyGoal(id);break;
  case 'studyCoach':practicePrompt();break;
@@ -415,12 +439,12 @@ document.addEventListener('click',e=>{
  case 'delVisit':if(confirm('Удалить визит?')){p.visits=p.visits.filter(v=>v.id!==id);done()}break;
  case 'lab':proposal=null;lab(p.labs.find(r=>r.id===id));break;
  case 'delLab':if(confirm('Удалить показатель?')){p.labs=p.labs.filter(v=>v.id!==id);done()}break;
- case 'consult':medical=true;draft='Помоги разобраться с моими жалобами за этот день. К какому врачу обратиться? '+(d.note||'');go('chat');jump();break;
- case 'photo':case 'labs':medical=act==='labs';draft=medical?'Объясни результаты анализов и выдели показатели.':'Оцени еду по фото.';go('chat');jump();pickAttachment();break;
+ case 'consult':startChatDraft('Помоги разобраться с моими жалобами за этот день. К какому врачу обратиться? '+(d.note||''),{medical:true});break;
+ case 'photo':case 'labs':startChatDraft(act==='labs'?'Объясни результаты анализов и выдели показатели.':'Оцени еду по фото.',{medical:act==='labs',file:true});break;
  case 'pick':pickAttachment();break;
  case 'shoot':hide();Ritm.camera(selection=uid());break;
  case 'file':hide();Ritm.pick(selection=uid());break;
- case 'unpick':attachment='';render();break;
+ case 'unpick':attachment='';selection='';resetEmptyDraft();render();break;
  case 'send':submitReef();break;
  case 'confirmSend':send();break;
  case 'proposal':{let msg=p.messages.find(m=>m.id===id);proposal={msg};meal(msg.food);break}
@@ -462,23 +486,35 @@ document.addEventListener('submit',e=>{
  case 'target':if(f.pendingBody)p.body=f.pendingBody;p.autoPlan=!!f.pendingBody&&estimatePlan(p.body).kcal===+r.target&&estimatePlan(p.body).grams.every((g,i)=>g===+r['m'+i]);p.target=+r.target;p.macros=[+r.m0,+r.m1,+r.m2];break;
  case 'weight':d.weight=+r.weight;if(isToday()&&p.autoPlan){p.body.weight=r.weight;recalculate()}break;
  case 'move':d.moves.push({...r,minutes:+r.minutes,id:uid()});break;
- case 'steps':if(r.steps==='')delete d.steps;else d.steps=+r.steps;break;
+ case 'steps':supersedeChat(date,'steps');if(r.steps==='')delete d.steps;else d.steps=+r.steps;break;
  case 'survey':if(courseMins(d)+p.studies.reduce((sum,h)=>sum+(+r[h.id]||0),0)>1440)return toast('Проверь минуты за день');
- for(let h of p.habits)if(r[h.id]&&!(r[h.id]==='yes'&&consumed(d,h.tag)))d.habits[h.id]=r[h.id];
+ for(let h of p.habits)if(r[h.id]&&!(r[h.id]==='yes'&&consumed(d,h.tag))){supersedeChat(date,'habit',h.id);d.habits[h.id]=r[h.id]}
  for(let h of p.studies)if(r[h.id]!=null&&r[h.id]!=='')d.study[h.id]=+r[h.id];d.note=r.note;break;
  case 'goal':{
  let h=[...p.habits,...p.studies].find(h=>h.id===editId);
+ if(editId&&!h)return toast('Цель уже убрана из списка');
  if(h?.goal||r.kind==='study'){if(!saveStudyGoal(h,r))return}
- else if(h)h.name=r.title.trim();
- else p.habits.push({id:uid(),name:r.title.trim()});break}
- case 'study':if(!totalStudyTime(d,editId,+r.minutes))return;break;
- case 'practicePrompt':return askReef(`Дай мне упражнение по теме «${studyTitles()[r.topic]}» на ${r.duration} мин. ${r.topicNote?'Хочу разобрать '+r.topicNote.trim()+'. ':''}Задай один вопрос, дождись моего ответа и подскажи, как улучшить решение.`,true);
- case 'focus':p.focus={id:r.topic,date,start:Date.now(),duration:+r.duration,end:Date.now()+60000*r.duration};if(!Ritm.allowed())Ritm.permit();break;
- case 'health':Object.assign(d,r);break;
+ else if(!saveHabitGoal(h,r))return;
+ break}
+ case 'study':{
+  const prev=d.study[editId];
+  if(!totalStudyTime(d,editId,+r.minutes))return;
+  if(d.study[editId]!==prev)supersedeChat(date,'study',editId);break}
+ case 'practicePrompt':return askReef(`Дай мне упражнение по теме «${studyTopicsForDay()[r.topic]}» на ${r.duration} мин. ${r.topicNote?'Хочу разобрать '+r.topicNote.trim()+'. ':''}Задай один вопрос, дождись моего ответа и подскажи, как улучшить решение.`,true);
+ case 'focus':p.focus={id:r.topic,date,start:Date.now(),duration:+r.duration,end:Date.now()+60000*r.duration};
+ if(done()&&!Ritm.allowed())focusPanel();return;
+ case 'health':{
+  const previous=d.sleep===''||d.sleep==null?null:+d.sleep;
+  const next=r.sleep===''?null:+r.sleep;
+  if(previous!==next){supersedeChat(date,'sleep');delete d.sleepTime}
+  Object.assign(d,r);
+  if(next==null)delete d.sleep;else d.sleep=next;
+  break}
  case 'appointment':{
  if(!wallExists(r.when.slice(0,10),r.when.slice(11,16)))return toast('Из-за перевода часов выбери другое время.');
  if(r.done&&+new Date(r.when)>Date.now())return toast('Визит ещё впереди. Сними отметку о завершении или измени дату.');
  let v={...r,id:editId||uid(),lead:+r.lead,mins:+r.mins,done:!!r.done,muted:!r.notice};delete v.notice;
+ if(mutedVisit(v)&&!confirm(visitSignalInfo(v)+'. Сохранить визит с таким временем?'))return;
  p.visits=p.visits.filter(v=>v.id!==editId);p.visits.push(v);
  if(!v.done&&!v.muted){
   const when=new Date(+new Date(v.when)-60000*v.lead);
@@ -488,28 +524,33 @@ document.addEventListener('submit',e=>{
  }break}
  case 'analysis':p.labs=p.labs.filter(v=>v.id!==editId);p.labs.push({...r,id:editId||uid()});recordProposal();break;
  case 'alarmForm':{
- let days=fd.getAll('days').join('');
- if(r.on&&!days)return toast('Выбери дни недели');
- if([8,9].includes(p.reminders[editId]?.type)&&r.on)p.dialogue=true;
- if(r.on&&inQuiet(r.time))return toast('Выбери время вне тихих часов или измени их в напоминаниях');
- p.reminders[editId]={type:p.reminders[editId]?.type??7,on:!!r.on,time:r.time,name:r.name,days};
- if($('sheet').dataset.fromChat){if(r.on&&!Ritm.allowed())Ritm.permit();break}save();alerts();if(r.on&&!Ritm.allowed())Ritm.permit();return}
+ if(!commitSchedule(f,r,fd))return;
+ const schedule=p.reminders[editId];
+ const fromChat=!!$('sheet').dataset.fromChat;
+ if(fromChat){
+  p.messages.push({date,mine:true,private:true,text:draft},{date,private:true,text:reminderName(schedule)+' · '+reminderLabel(schedule)});
+  draft='';transcript=false
+ }
+ if(!done('Расписание сохранено'))return;
+ if(fromChat)jump();else alerts();
+ if(r.on&&!Ritm.allowed())Ritm.permit();
+ return}
  case 'quiet':{
    const prev=p.quiet;p.quiet=[r.start,r.end];
    const muted=p.tasks.filter(t=>t.state==='todo'&&t.remind&&!isPast(t.day,t.time)&&inQuiet(t.time)).length+
     p.notes.filter(n=>n.reminder&&new Date(n.reminder)>new Date()&&inQuiet(n.reminder.slice(11))).length+
-    p.reminders.filter(r=>r.on&&inQuiet(r.time)).length;
+    p.reminders.filter(r=>r.on&&inQuiet(r.time)).length+p.visits.filter(mutedVisit).length;
    if(muted&&!confirm('В тихие часы попадут напоминания · '+muted+'. Пока эти часы действуют, они не придут. Сохранить?')){p.quiet=prev;return}
-   if(save())alerts();return}
+   if(done())alerts();return}
  default:return extraForm(f.id,r)
  }
  if(f.sessionKey)volatileForms.delete(f.sessionKey);
- if($('sheet').dataset.fromChat){draft='';p.messages.push({date,text:({appointment:'Визит сохранён',analysis:'Результат сохранён',alarmForm:'Напоминание сохранено'})[f.id],medical:f.id!=='alarmForm'})}done(msg);f.reset()
+ if($('sheet').dataset.fromChat){draft='';p.messages.push({date,text:({appointment:'Визит сохранён',analysis:'Результат сохранён'})[f.id],medical:true})}done(msg);f.reset()
 });
-window.openNotice=(id,ref='')=>queueDailyNotice(id,ref);
-function showDailyNotice(id,ref){
+window.openNotice=(id,ref='',due=0)=>queueDailyNotice(id,ref,due);
+function showDailyNotice(id,ref,due){
  prevToday=date=today();
- if(handleNotice(+id,ref))return;
+ if(scheduleNotice(+id,ref,due)||handleNotice(+id,ref))return;
  if(id==='5'&&ref){
   const v=p.visits.find(x=>x.id===ref&&!x.done);
   if(v)date=v.when.slice(0,10);
@@ -529,4 +570,4 @@ setInterval(()=>{
  if(today()!==prevToday)rolloverDay();
  if(lessonOnReturn||waitingNotices.length)resumeNotices()
 },1000);
-window.addEventListener('focus',()=>{if($('quiet'))alerts()});
+window.addEventListener('focus',()=>{if(p)refreshPermissionViews()});

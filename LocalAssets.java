@@ -24,9 +24,10 @@ class LocalAssets extends WebViewClient {
         String path=url.getPath();
         if ("GET".equals(r.getMethod()) && "https".equals(url.getScheme()) &&
                 "appassets.androidplatform.net".equals(url.getAuthority()) &&
-                path!=null && path.matches("/(?:(?:art|fonts)/)?[A-Za-z0-9_-]+\\.(?:html|js|css|ttf|png)")) {
+                path!=null && path.matches("/(?:(?:art|fonts)/)?[A-Za-z0-9_-]+\\.(?:html|js|css|ttf|png|webp)")) {
             String type=path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":
-                path.endsWith(".ttf")?"font/ttf":path.endsWith(".png")?"image/png":"text/html";
+                path.endsWith(".ttf")?"font/ttf":path.endsWith(".png")?"image/png":
+                path.endsWith(".webp")?"image/webp":"text/html";
             try {
                 return new WebResourceResponse(type,type.startsWith("text")||type.endsWith("javascript")?"UTF-8":null,
                     context.getAssets().open(path.substring(1)));

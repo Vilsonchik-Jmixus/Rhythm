@@ -20,7 +20,7 @@ async function createApp(browser,options={}){
  await page.route('**/*',async route=>{
   const url=route.request().url()
   const file=url.slice(home.length)
-  if(!url.startsWith(home)||!/^((fonts|art)\/)?[\w-]+\.(html|js|css|ttf|png)$/.test(file)){
+  if(!url.startsWith(home)||!/^((fonts|art)\/)?[\w-]+\.(html|js|css|ttf|png|webp)$/.test(file)){
    errors.push('Unexpected request '+url);return route.abort()
   }
   await route.fulfill({path:path.resolve(__dirname,'../assets',file)})

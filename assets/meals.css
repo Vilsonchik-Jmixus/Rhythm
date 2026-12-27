@@ -120,7 +120,26 @@
 .pantry-exclude{min-height:48px;display:grid;place-items:center}
 .pantry-row:has(:checked)>label:first-child{color:var(--dim);text-decoration:line-through}
 #mealIdeasForm .pantry-exclude input{accent-color:var(--violet)}
-#mealIdeasForm .pantry-prices summary{color:var(--aqua);padding:14px 0}
+#mealIdeasForm :is(.pantry-prices,.pantry-more,.pantry-labels) summary{color:var(--aqua);padding:14px 0;font-size:15px}
+.pantry-more>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#mealIdeasForm .pantry-more label{display:flex;align-items:center;min-height:46px;gap:8px;margin:0;padding:6px 8px;background:#1b212c;border-radius:12px;color:var(--cream);font-size:14px;line-height:1.3}
+#mealIdeasForm .pantry-more label:has(:checked){background:#123533;color:var(--aqua)}
+#mealIdeasForm .pantry-more input{margin:0;flex:none}
+#mealIdeasForm .pantry-more p{font-size:13px}
+#mealIdeasForm .pantry-jump{margin-bottom:12px;font-size:14px;text-align:left;padding:12px 14px;line-height:1.4;background:#142c32}
+.pantry-jump span{flex:1}
+.pantry-jump small{display:block;font-size:13px;color:var(--aqua);margin-top:2px}
+.pantry-jump svg{flex:none;color:var(--aqua);width:18px;height:18px;transform:rotate(90deg)}
+#mealIdeasForm .pantry-row label small{display:block;font-size:11px;color:var(--dim);font-weight:400}
+#mealIdeasForm .pantry-row label:first-child{line-height:1.25;padding-block:4px}
+#mealIdeasForm .pantry-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+#mealIdeasForm [hidden]{display:none!important}
+#mealIdeasForm .pantry-labels select{font-size:15px}
+.food-unit{white-space:nowrap;overflow-wrap:normal}
+.pantry-recipe,.pantry-idea .item span,.shop-row .product-line{overflow-wrap:anywhere}
+@media(max-width:355px){
+ #mealIdeasForm .pantry-more label{font-size:13px;gap:5px;padding-inline:6px}
+}
 #mealIdeasForm .choice-line{border-top:1px solid var(--line)}
 #mealIdeasForm .choice-line span{font-size:14px}
 #mealIdeasForm .pantry-fields>.twin{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}

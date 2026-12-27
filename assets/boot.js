@@ -1,11 +1,15 @@
 'use strict';
 if(raw!=='ERROR'){
  if(!db.repo||/^vilsonchik-jmixus\/ritm(?:-releases)?$/i.test(db.repo))db.repo='Vilsonchik-Jmixus/Rhythm';
- db.users.forEach(upgrade);
+ let newIds=false;
+ db.users.forEach(user=>{
+  if(scheduleIds(user)||allStudyGoals(user).some(renamedStudy))newIds=true;
+  upgrade(user)
+ });
  if(!db.users.length&&!window.demoMode){
   p=fresh('Мой профиль');upgrade(p)
  }
- plan()
+ if(newIds)save();else plan()
 }
 render();
 if(p?.autoWatch)readWatch(today(),true);

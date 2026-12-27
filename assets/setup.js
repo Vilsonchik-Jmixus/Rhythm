@@ -10,7 +10,7 @@ function eventForm(){
  let m=s.match(/^\/?(?:врач|визит|запись к врачу)\s+(.+?)\s+(сегодня|завтра|\d{4}-\d\d-\d\d)\s+(?:в\s+)?([01]?\d|2[0-3]):([0-5]\d)$/i);
  if(m){
   visit();let f=$('appointment').elements;
-  f.title.value=m[1];f.when.value=(m[2].toLowerCase()==='сегодня'?today():m[2].toLowerCase()==='завтра'?shift(today(),1):m[2])+'T'+m[3].padStart(2,'0')+':'+m[4]
+  f.title.value=m[1];f.when.value=(m[2].toLowerCase()==='сегодня'?today():m[2].toLowerCase()==='завтра'?shift(today(),1):m[2])+'T'+m[3].padStart(2,'0')+':'+m[4];updateVisitHint();$('appointment').initial=draftSignature($('appointment'))
  }else if(m=s.match(/^\/?анализ\s+(.+?)\s+(\d+(?:[.,]\d+)?)\s+(\S+)$/i)){
   lab({name:m[1],value:m[2].replace(',','.'),unit:m[3]})
  }else if(m=s.match(/^\/?напомни\s+(английский|программирование)\s+(?:в\s+)?([01]?\d|2[0-3]):([0-5]\d)$/i)){

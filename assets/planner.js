@@ -127,7 +127,7 @@ function readPriorities(s){
  toast(w.rest?'Предложу день без новых дел':'Проверь, что я выбрал')
 }
 function makeDraft(w){
- const existing=calendarTasks(w.day);
+ const existing=plannedTasks(w.day);
  const busy=[...existing.filter(t=>t.state==='todo').map(t=>[timeInt(t.time),timeInt(t.time)+t.mins]),...reservedVisits(w.day)].sort((a,b)=>a[0]-b[0]);
  const tasks=[],waiting=[];
  if(w.rest)return {tasks,waiting};
@@ -162,7 +162,7 @@ function makeDraft(w){
   const allow=w.remind&&(w.onlyLesson?kind==='duo':!tasks.length)&&notifyOK(w.day,when);
   tasks.push({id:uid(),day:w.day,time:when,kind,title,detail,subject:kind==='duo'?w.subject:'',
    projectId:kind==='project'?w.projectId||'':'',
-   route:kind==='health'?w.health:kind==='habit'&&w.habit?'habit':'',mins,remind:!!allow,state:'todo',pin:!tasks.length&&!nextTask(w.day)});
+   route:kind==='health'?w.health:kind==='habit'&&w.habit?'habit':'',mins,remind:!!allow,state:'todo',pin:!tasks.length&&!nextPlanned(w.day)});
   rest-=mins;after=minute+mins+5
  }
  return {tasks,waiting}
@@ -294,30 +294,39 @@ document.addEventListener('input',e=>{if(e.target.closest('#planPrefs,#taskEdit,
 function replacesRepeat(task,repeat){
  if(task.kind!=='duo')return false;
  if(repeat.type===19)return !!(task.subject||task.remind);
+ if(repeat.type===7)return !!scheduleSubject(repeat)&&(task.repeatId===repeat.id||task.subject===repeat.subject&&task.time===repeat.time);
  return repeat.type===2&&task.subject==='eng'&&task.time===repeat.time
 }
 function repeatSkips(repeat){
  if(repeat.type===9&&skipNoon())return today();
- if(![19,2].includes(repeat.type))return '';
- return [...new Set(p.tasks.filter(t=>t.day>=today()&&replacesRepeat(t,repeat)).map(t=>t.day))].sort().join(',')
+ if(![19,2].includes(repeat.type)&&!scheduleSubject(repeat))return '';
+ const days=p.tasks.filter(t=>t.day>=today()&&replacesRepeat(t,repeat)).map(t=>t.day);
+ if(scheduleSubject(repeat))for(const t of p.tasks){
+  if(t.repeatId===repeat.id&&t.repeatDay>=today())days.push(t.repeatDay)
+ }
+ return [...new Set(days)].sort().join(',')
 }
 function agendaPage(){
+ $('page').dataset.alerts=String(Ritm.allowed());
  const start=shift(date,-((new Date(date+'T12:00').getDay()+6)%7));
- const tasks=calendarTasks(date),focus=nextTask(date);
+ const tasks=plannedTasks(date),focus=tasks.find(t=>t.state==='todo'&&t.pin)||tasks.find(t=>t.state==='todo');
  const reminders=p.notes.filter(t=>t.reminder?.slice(0,10)===date);
- const scheduled=p.reminders.filter(t=>t.on&&!(t.type===9&&isToday()&&skipNoon())&&!tasks.some(item=>replacesRepeat(item,t))&&t.days.includes(String(new Date(date+'T12:00').getDay()||7)));
+ const scheduled=p.reminders.filter(t=>!scheduleSubject(t)&&t.on&&!(t.type===9&&isToday()&&skipNoon())&&!tasks.some(item=>replacesRepeat(item,t))&&t.days.includes(String(new Date(date+'T12:00').getDay()||7)));
  const dateNav=`<div class="split week-title">${dayLink(prettyDate(date,{month:'long',year:'numeric'}).replace(/ г\.$/,''))}
   <div class="row">${icon('moveDay:-7','prev','Неделей раньше')}${icon('moveDay:7','arrow','Неделей позже')}</div></div>
   <div class="week-strip">${week.map((label,i)=>{
-   const s=shift(start,i),has=calendarTasks(s).length||p.notes.some(t=>t.day===s||t.reminder?.startsWith(s))||p.visits.some(t=>t.when.startsWith(s));
+   const s=shift(start,i),has=plannedTasks(s).length||p.notes.some(t=>t.day===s||t.reminder?.startsWith(s))||p.visits.some(t=>t.when.startsWith(s));
    return `<button type="button" class="${s===date?'picked':''} ${s===today()?'real-day':''}" data-act="setDay:${s}" aria-label="${prettyDate(s)}" aria-pressed="${s===date}">${label}<b>${+s.slice(-2)}</b><i class="${has?'event-dot':''}"></i></button>`
   }).join('')}</div>`;
  const slots=tasks.map(t=>({time:t.time,html:taskCard(t,t===focus)}));
  for(let entry of reminders)slots.push({time:entry.reminder.slice(11),html:rows(selectionRow('note:'+entry.id,'lock',entry.title||'Личная заметка',entry.reminder.slice(11)+' · Заметка','purple'))});
  for(let v of p.visits.filter(t=>t.when.startsWith(date)))slots.push({time:v.when.slice(11),html:rows(selectionRow('visit:'+v.id,'health',v.title,v.when.slice(11)+(v.done?' · Завершён':' · Визит')))});
  const body=slots.sort((a,b)=>a.time.localeCompare(b.time)).map(t=>t.html).join('');
+ const blocked=!Ritm.allowed()&&date>=today()&&(tasks.some(taskAlert)||scheduled.some(r=>notifyOK(date,r.time))||
+  reminders.some(n=>notifyOK(date,n.reminder.slice(11)))||p.visits.some(v=>!v.done&&!v.muted&&v.when.startsWith(date)&&+visitAlarmDate(v)>Date.now()));
  return dateNav+miniTitle(isToday()?'Сегодня':prettyDate(date,{day:'numeric',month:'long'}),tasks.length?`<small>${tasks.filter(t=>t.state==='done').length} из ${tasks.length} готово</small>`:'')+
-  (body||`<div class="empty-day">${reef('study','medium-pet',true)}<h3>День свободен</h3>${note(date<today()?'В этот день дел не было.':'Сколько времени оставим для себя?')}</div>`)+
+  (blocked?btn('permit',ic('bell')+' Разрешить уведомления Android','row center full outline plan-permit'):'')+
+  (body||`<div class="empty-day">${reef('study','medium-pet',true)}<h3>${date>=today()&&scheduled.length?'Нет разовых дел':'День свободен'}</h3>${note(date<today()?'В этот день дел не было.':scheduled.length?'Ниже — напоминания по расписанию.':'Сколько времени оставим для себя?')}</div>`)+
   (date>=today()?btn('buildDay',ic('wave')+' Собрать день с Рифом',body?'outline full center row':'action full'):'')+
   btn('addPlan',ic('plus')+' Добавить в план','full row center ghost')+
   miniTitle('Повторять',icon('alerts','tune','Все напоминания'))+
@@ -328,10 +337,10 @@ function agendaPage(){
 const taskLength=t=>t.reportOnly&&!t.mins?'Урок без минут':t.mins+' мин';
 function taskCard(t,focus=false){
  const active=t.state==='todo';
- return `<button type="button" class="plan-card ${focus?'primary-task':''} ${active?'':'archived-task'}" data-act="task:${t.id}">
+ return `<button type="button" class="plan-card ${focus?'primary-task':''} ${active?'':'archived-task'}" data-act="${planAction(t)}">
   <span class="row">${dot(active?taskGlyph(t):t.state==='done'?'ok':'x',active?(focus?'mint':'purple'):'mint')}<b class="flex">${esc(taskTitle(t))}</b>${ic('more')}</span>
   <span class="task-detail">${esc(projectById(t.projectId)?.title||t.detail||areas[t.kind]?.[1]||'Личное дело')}</span>
-  <small class="row">${ic('clock')}${esc(t.time)}　/　${taskLength(t)} ${taskAlert(t)?ic('bell'):''}<strong class="flex">${active?focus?'Фокус дня':'':t.state==='done'?'Готово':'Пропуск'}</strong></small>
+  <small class="row">${ic('clock')}${esc(t.time)}　/　${taskLength(t)} ${taskAlert(t)&&Ritm.allowed()?ic('bell'):''}<strong class="flex">${active?focus?'Фокус дня':'':t.state==='done'?'Готово':'Пропуск'}</strong></small>
  </button>`
 }
 function addPlan(){
@@ -395,7 +404,9 @@ function submitTask(f,r){
  if(index!=null&&sum(other,'mins')+updated.mins>planBudget(planner))return toast('План длиннее доступного времени');
  const start=timeInt(updated.time);
  if(start+updated.mins>1440)return toast('Поставь начало пораньше или сократи время');
- const overlap=index!=null?[...other,...calendarTasks(updated.day)]:other;
+ const repeats=scheduledLessons(updated.day).filter(x=>x.repeatId!==updated.repeatId&&
+  !(updated.kind==='duo'&&updated.subject===x.subject&&updated.time===x.time));
+ const overlap=[...other,...repeats,...(index!=null?calendarTasks(updated.day):[])];
  const clash=overlap.find(item=>item.state==='todo'&&timeInt(item.time)<start+updated.mins&&timeInt(item.time)+item.mins>start);
  if(clash&&!confirm('Совпадает с «'+taskTitle(clash)+'». Оставить оба дела?'))return;
  if(reservedVisits(updated.day).some(([a,b])=>start<b&&start+updated.mins>a)&&!confirm('В это время запланирована встреча. Всё равно добавить дело?'))return;
@@ -434,7 +445,7 @@ function startTask(t){
   if(!Ritm.duolingo)return toast('Открыть Duolingo можно в Android');
   p.returnLesson={id:t.id,at:Date.now()};
   if(!save())return;
-  hide();Ritm.duolingo();return
+  hide();render();Ritm.duolingo();return
  }
  if(t.kind==='habit')return t.route==='habit'?completionPanel(t):noteEditor(undefined,false,t);
  if(t.kind==='health'){
@@ -492,12 +503,18 @@ function finishTask(t,mins=0,detail='',completedSubject,trackHabit=false,recordD
   const topic=completedSubject||t.subject;
   if(!Object.hasOwn(topicInfo,topic))return toast('Выбери предмет');
   if(courseMins(d)+mins>1440)return toast('Проверь минуты за день');
+  if(t.projected){
+   const current=planItem(t.id,recordDay);
+   if(!current?.projected||current.time!==t.time||current.subject!==t.subject)return toast('Расписание изменилось. Открой план ещё раз.');
+   t=materializeRepeat(current)
+  }
   t.subject=topic;t.title=topicInfo[topic][0];
   if(mins)addLessonMinutes(d,topic,mins,t.id)
  }
  if(t.route==='habit'&&trackHabit){
   let h=habitForTask(t);
   if(h?.tag&&consumed(d,h.tag))return toast('В этот день есть запись об употреблении. Проверь трекер.');
+  if(!h){h=restoreTaskHabit(t,recordDay);if(h===false)return}
   if(!h){h={id:uid(),name:t.title};p.habits.push(h)}
   t.habitId=h.id;
   t.priorMark=d.habits[h.id]||'';
@@ -540,7 +557,7 @@ function revertLesson(t){
  delete t.lessonReceipt;t.logged=0;delete t.finished;delete t.result
 }
 function focusTitle(){
- return p.focus?.title||studyTitles()[p.focus?.id]||'Фокус'
+ return p.focus?.title||studyTitles(true)[p.focus?.id]||standardSubject(p.focus?.id)||'Фокус'
 }
 function focusPanel(){
  const f=p.focus;if(!f)return;
@@ -548,7 +565,7 @@ function focusPanel(){
  sheet('Фокус',`<div class="center">${reef('study','medium-pet',true)}</div><h3>${esc(focusTitle())}</h3>
   <div id="clockSheet" class="big"></div>`+
   (paused||f.end>Date.now()?btn('pauseFocus',paused?'Продолжить':'Пауза','full action'):'')+
-  btn('finish','Завершить и записать','full outline')+btn('cancelFocus','Отменить таймер','full ghost'));
+  btn('finish','Завершить и записать','full outline')+(!paused&&f.end>Date.now()?timerHint():'')+btn('cancelFocus','Отменить таймер','full ghost'));
  tick()
 }
 function pauseFocus(){
@@ -619,7 +636,7 @@ function planClick(act,id){
    const next=shift(today(),1);
    if(t.day===next){taskEditor(t);break}
    const start=timeInt(t.time);
-   const other=calendarTasks(next).filter(v=>v.state==='todo').map(v=>[timeInt(v.time),timeInt(v.time)+v.mins]);
+   const other=plannedTasks(next).filter(v=>v.state==='todo').map(v=>[timeInt(v.time),timeInt(v.time)+v.mins]);
    if([...other,...reservedVisits(next)].some(([a,b])=>start<b&&start+t.mins>a)){
     taskEditor({...t,day:next,pin:false});toast('Это время завтра занято. Выбери другое.');break
    }

@@ -1,5 +1,71 @@
 'use strict';
 
+// One private preference per profile and habit kind, independent of diary entries.
+function personalStepText(kind){
+ if(!Object.hasOwn(kinds,kind))return '';
+ const text=p?.personalSteps?.[kind];
+ return typeof text==='string'?text.trim().slice(0,140):''
+}
+function personalStepButton(kind){
+ return btn('personalStep:'+kind,ic('lock')+' Что мне помогает','full row center text-button')
+}
+function editPersonalStep(kind){
+ if(!p||kind!==quitMode||!Object.hasOwn(kinds,kind))return;
+ const previous=personalStepText(kind);
+ sheet('Что мне помогает',tagText(kinds[kind]+' · На телефоне')+
+  form('personalStepEdit',
+   `<label>Мой шаг
+    <textarea name="step" required maxlength="140" rows="3" placeholder="Например, выйти на воздух" autocomplete="off" spellcheck="false"></textarea>
+   </label>`+
+   note('При тяге нажми «Показать мой шаг». Текст не попадёт в чат и уведомления.'),
+   previous?'Сохранить изменения':'Сохранить шаг')+
+  (previous?btn('erasePersonalStep','Удалить шаг','full ghost'):''));
+ const f=$('personalStepEdit');
+ f.owner={profile:p.id,kind};
+ f.elements.step.value=previous;
+ f.initial=draftSignature(f)
+}
+function savePersonalStep(values,erase=false){
+ const owner=$('personalStepEdit')?.owner;
+ if(!owner||owner.profile!==p?.id||owner.kind!==quitMode||!Object.hasOwn(kinds,owner.kind))return;
+ const kind=owner.kind;
+ if(erase){
+  if(!personalStepText(kind)||!confirm('Удалить шаг из раздела «'+kinds[kind]+'»?'))return;
+  delete p.personalSteps[kind];
+  if(!Object.keys(p.personalSteps).length)delete p.personalSteps
+ }else{
+  const text=String(values?.step||'').trim().replace(/\s+/g,' ');
+  if(!text||text.length>140)return toast('Напиши короткий шаг до 140 символов');
+  p.personalSteps={...p.personalSteps,[kind]:text}
+ }
+ if(save()){quit(kind);toast(erase?'Шаг удалён':'Шаг сохранён')}
+}
+// No private text in markup or hidden accessibility nodes. Reveal on an explicit tap only.
+function personalStepReminder(kind){
+ if(!personalStepText(kind))return '';
+ return `<section class="step-reminder">
+  <button type="button" class="row center" aria-expanded="false" aria-controls="myStep" data-act="revealPersonalStep">
+   ${ic('lock')}<span>Показать мой шаг</span>
+  </button>
+  <p id="myStep" hidden></p>
+ </section>`
+}
+function togglePersonalStep(){
+ const target=$('myStep');
+ if(!target)return;
+ const chat=$('supportChoice')?.options;
+ const owner=chat?{profile:chat.profile,kind:chat.choices.length===1?chat.choices[0]:''}:$('urgeForm')?.owner;
+ if(!owner||owner.profile!==p?.id||!chat&&owner.kind!==quitMode)return;
+ const text=target.hidden?personalStepText(owner.kind):'';
+ const button=target.previousElementSibling;
+ target.textContent=text;target.hidden=!text;
+ button.setAttribute('aria-expanded',String(!!text));
+ button.querySelector('span').textContent=text?'Скрыть мой шаг':'Показать мой шаг'
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&$('myStep')?.hidden===false)togglePersonalStep()
+});
+
 // Keep unsaved ratings and notes on this sheet only. Leaving the sheet discards the session.
 function urgeScale(name,amount,minimum,label){
  return `<div class="urge-scale">
@@ -24,10 +90,12 @@ function urgePanel(localOnly=false){
  if(date>today())return toast('Выбери сегодняшний или прошлый день');
  const now=isToday();
  sheet('Отметить тягу',tagText(kinds[quitMode]+' · '+stamp(date))+
+  (now?personalStepReminder(quitMode):'')+
   form('urgeForm',urgeScale('urge',5,1,now?'Как сильно тянет?':'Как сильно тянуло?')+urgeMemo(),
    'Записать без употребления')+
   (now?btn('pauseReef',ic('pause')+' Побыть с Рифом · 1 мин','outline full row center'):'')+
   (now&&!localOnly?btn('support','Попросить поддержки в чате','full text-button'):''));
+ $('urgeForm').owner={profile:p.id,kind:quitMode};
  bindUrgeScale($('urgeForm'))
 }
 function beginUrgePause(){

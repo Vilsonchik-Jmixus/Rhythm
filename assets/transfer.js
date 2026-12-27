@@ -9,7 +9,7 @@ function backup(restore){
  sheet(restore?'Восстановить копию':'Защитить копию',note(help)+
   form(restore?'recover':'backupForm',
    fld('password','Пароль от 10 символов','','password','required minlength=10 maxlength=256 autocomplete="new-password"')+
-   (restore?checkRow('resumeReminders','Вернуть напоминания',false,'По расписанию, о делах, заметках и визитах. Иначе сигналы останутся выключенными.'):
+   (restore?checkRow('resumeReminders','Вернуть напоминания',false,'Расписание, вопросы Рифа на телефоне, дела, заметки и визиты. Облачные вопросы останутся выключенными.'):
     fld('confirm','Повтори пароль','','password','required minlength=10 maxlength=256 autocomplete="new-password"')),
    restore?'Выбрать файл':'Выбрать место сохранения'))
 }
@@ -21,6 +21,23 @@ function restoreProfile(u,alarms){
  const require=ok=>{if(!ok)throw Error('backup')};
  require(record(u)&&u.v2&&typeof u.name==='string'&&record(u.days)&&Array.isArray(u.quiet)&&u.quiet.length===2&&u.quiet.every(isClock));
  for(const k of ['habits','studies','messages','reminders','labs','visits'])require(objects(u[k]));
+ if(u.personalSteps!=null){
+  require(record(u.personalSteps));
+  for(const [k,v] of Object.entries(u.personalSteps))require(Object.hasOwn(kinds,k)&&typeof v==='string'&&v.length<=140)
+ }
+ if(u.goalArchive!=null){
+  require(record(u.goalArchive));
+  for(const [group,list] of Object.entries(u.goalArchive)){
+   require(['habits','studies'].includes(group)&&objects(list));
+   const ids=new Set(u[group].map(h=>h.id));
+   for(const h of list){
+    require(typeof h.name==='string'&&typeof h.id==='string'&&!ids.has(h.id));
+    if(h.tag!=null)require(Object.hasOwn(kinds,h.tag));
+    if(group==='studies')require(Number.isFinite(+h.goal)&&+h.goal>0);
+    ids.add(h.id)
+   }
+  }
+ }
  // Legacy user-authored text can contain quotes, comparison signs or ampersands.
  const fields=new Set(['name','note','title','text','info','journal','therapy','code','intent','memory','exercise','detail','result','memo','work','label','prompt','recipe','shop','origin','source','language','level','ref','unit','value','logged','situation','reason','trigger','wishes','pantry','comment','noteText','how','tip']);
  const projectGoals=new Set();
@@ -36,7 +53,7 @@ function restoreProfile(u,alarms){
   if(v&&typeof v==='object'){
    for(const [a,b] of Object.entries(v)){
     require(!['__proto__','prototype','constructor'].includes(a)&&!/[<>"'&]/.test(a));
-    inspect(b,projectGoals.has(v)&&a==='goal'?'text':a,depth+1)
+    inspect(b,(projectGoals.has(v)&&a==='goal'||v===u.personalSteps&&Object.hasOwn(kinds,a))?'text':a,depth+1)
    }
   }else if(typeof v==='string'){
    if(k==='id'||k==='snap')require(/^[a-z0-9]{2,40}$/.test(v));
@@ -64,6 +81,7 @@ function restoreProfile(u,alarms){
  }
  for(const r of u.reminders){
   require(isClock(r.time)&&typeof r.days==='string'&&/^[1-7]*$/.test(r.days)&&Number.isInteger(r.type)&&r.type>=0&&r.type<=19);
+  if(r.type===7&&r.subject)require(Object.hasOwn(topicInfo,r.subject)&&(!Object.hasOwn(r,'mins')||Number.isInteger(r.mins)&&r.mins>0&&r.mins<=240));
   r.on=alarms&&r.on===true
  }
  upgrade(u);
@@ -72,15 +90,33 @@ function restoreProfile(u,alarms){
  for(const t of u.tasks){
   require(validDate(t.day)&&isClock(t.time)&&typeof t.title==='string'&&Number.isInteger(t.mins)&&(t.mins>=1||t.mins===0&&t.kind==='duo'&&t.state==='done'&&t.reportOnly===true)&&t.mins<=1440);
   if(t.kind==='duo'&&t.subject)require(Object.hasOwn(topicInfo,t.subject));
+  if(t.repeatDay!=null)require(validDate(t.repeatDay));
   if(t.snoozeAt!=null)require(Number.isSafeInteger(t.snoozeAt)&&t.snoozeAt>0);
-  t.remind=alarms&&t.remind===true
+  t.remind=alarms&&t.remind===true;
+  if(!alarms)delete t.snoozeAt
+ }
+ // Undoing a lesson can put its old task back into the plan. Honour the
+ // same opt-in for these saved snapshots, including snoozed reminders.
+ for(const message of u.messages){
+  if(message.changes==null)continue;
+  require(objects(message.changes));
+  for(const a of message.changes){
+   require(typeof a.type==='string'&&validDate(a.s));
+   if(a.type!=='lessonReport'||!a.previous)continue;
+   const t=a.previous;
+   require(record(t)&&t.id===a.id&&t.kind==='duo'&&t.day===a.s&&isClock(t.time)&&
+    t.state==='todo'&&(!t.subject||Object.hasOwn(topicInfo,t.subject))&&
+    Number.isInteger(t.mins)&&t.mins>=1&&t.mins<=1440);
+   t.remind=alarms&&t.remind===true;
+   if(!alarms)delete t.snoozeAt
+  }
  }
  for(const n of u.notes){
   require(validDate(n.day)&&typeof n.text==='string'&&typeof n.title==='string'&&(!n.reminder||localTime(n.reminder)));
   if(!alarms&&n.reminder){n.savedReminder=n.reminder;n.reminder=''}
  }
  for(const key of ['focus','balance','lastCheck','returnLesson','voiceConsent','unreadCoach'])delete u[key];
- u.readAloud=false;u.autoBalance=false;u.autoWatch=false;u.dialogue=false;u.coachAI=false;
+ u.readAloud=false;u.autoBalance=false;u.autoWatch=false;u.dialogue=!!(alarms&&u.dialogue===true&&u.reminders.some(r=>r.on&&[4,8,9].includes(r.type)));u.coachAI=false;
  return u
 }
 function discardRestoredPhotos(u){
@@ -106,7 +142,7 @@ window.transferResult=(id,val)=>{
   return toast('Проверь пароль и файл резервной копии')
  }
  const detail=alarms?'Будут включены сохранённые напоминания.':'Напоминания останутся выключенными.';
- if(!confirm('Восстановить «'+u.name+'» как отдельный профиль? '+detail)){discardRestoredPhotos(u);return}
+ if(!confirmExit()||!confirm('Восстановить «'+u.name+'» как отдельный профиль? '+detail)){discardRestoredPhotos(u);return}
  u.id=uid();u.name=u.name+' · копия '+u.id.slice(-4);
  db.users.push(u);login(u.id);
  if(!$('writeProblem').hidden)return;

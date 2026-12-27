@@ -8,10 +8,12 @@ function average(values){
  const observed=values.filter(x=>x!=null&&Number.isFinite(+x));
  return observed.length?observed.reduce((n,x)=>n+Number(x),0)/observed.length:null
 }
-function studyTitles(){
- const subjects=Object.fromEntries(p.studies.map(t=>[t.id,!standardSubject(t.id)&&defaultSubjectId(t.name)?t.name+' · своя цель':t.name]));
- for(const [id,[title]] of Object.entries(topicInfo))if(!subjects[id])subjects[id]=title;
- subjects.dev??='Программирование';
+// Opt in to archived names only in history. New timers, questions and model context use active topics.
+function studyTitles(history=false){
+ const list=history?p.studies.concat(archivedGoals('studies')):p.studies;
+ const subjects=Object.fromEntries(list.map(t=>[t.id,!standardSubject(t.id)&&defaultSubjectId(t.name)?t.name+' · своя цель':t.name]));
+ for(const [id,[title]] of Object.entries(topicInfo))if(!subjects[id]&&!isArchivedGoal('studies',id))subjects[id]=title;
+ if(!isArchivedGoal('studies','dev'))subjects.dev??='Программирование';
  return subjects
 }
 function weeklyStats(last=date){
@@ -25,7 +27,7 @@ function weeklyStats(last=date){
   walk:days.map(d=>d.steps!=null||d.watch?.steps!=null?stepsOf(d):null),
   water:days.map(d=>d.water??null),mood:days.map(d=>d.mood?.feel??null)
  };
- const subjects=Object.entries(studyTitles()).map(([id,title])=>{
+ const subjects=Object.entries(studyTitles(true)).map(([id,title])=>{
   const mins=days.reduce((n,d)=>n+(+d.study?.[id]||0),0);
   return {id,title,mins}
  }).filter(t=>t.mins>0).sort((a,b)=>b.mins-a.mins);
@@ -40,7 +42,8 @@ function weekText(weekData){
  const {subjects,metrics,tasks,finished}=weekData;
  const lines=[];
  if(tasks)lines.push(`Дела по плану · ${finished} из ${tasks}`);
- if(subjects.length)lines.push('Занятия · '+subjects.map(s=>s.title+' '+fmt(s.mins)+' мин').join(', '));
+ const active=subjects.filter(s=>!isArchivedGoal('studies',s.id));
+ if(active.length)lines.push('Занятия · '+active.map(s=>s.title+' '+fmt(s.mins)+' мин').join(', '));
  for(const k of Object.keys(metrics)){
   if(k==='study'||!metrics[k].count)continue;
   const [name,unit]=metricNames[k],m=metrics[k];
@@ -63,12 +66,13 @@ function showStats(selected='study'){
  const value=picked.count?fmt(sumInstead?picked.sum:picked.avg):'—';
  const [label,unit]=metricNames[selected];
  const headline=picked.count?`${sumInstead?'Всего':'В среднем'} · ${picked.count} ${plural(picked.count,['день','дня','дней'])} с записями`:'Нет записей за неделю';
- const habits=p.habits.map(h=>{
+ const habits=historicalHabits(dates.map(getDay)).map(h=>{
+  const archived=isArchivedGoal('habits',h.id);
   const history=dates.map(s=>getDay(s).habits?.[h.id]);
   const yes=history.filter(x=>x==='yes').length,no=history.filter(x=>x==='no').length;
   const status=history.map((v,i)=>`<i class="h-${['yes','no'].includes(v)?v:'none'}" aria-label="${stamp(dates[i])} · ${v==='yes'?'да':v==='no'?'нет':'без оценки'}"></i>`).join('');
-  return `<button type="button" class="week-habit" data-act="${h.tag?'quit:'+h.tag:'habit:'+h.id}">
-   <span class="split"><b>${esc(h.name)}</b><small>${yes+no?yes+' из '+(yes+no):'Нет отметок'}</small></span>
+  return `<button type="button" class="week-habit" data-act="${esc(archived?'archivedHabit:'+h.id:h.tag?'quit:'+h.tag:'habit:'+h.id)}">
+   <span class="split"><b>${esc(h.name)}</b><small>${yes+no?yes+' из '+(yes+no):'Нет отметок'}${archived?' · Архив':''}</small></span>
    <span class="habit-strip">${status}</span></button>`
  }).join('');
  sheet('Неделя · '+stamp(dates[0])+' — '+stamp(date),
@@ -77,7 +81,11 @@ function showStats(selected='study'){
   weekChart(dates,picked,unit)+
   note((selected==='food'?'Сумма по блюдам с указанными калориями. ':'')+'Прочерк означает отсутствие записи. Нажми на столбик, чтобы открыть день.')+
   (tasks?rows(selectionRow('main:agenda','calendar','Выполнено дел · '+finished+' из '+tasks)):'')+
-  (subjects.length?miniTitle('Время по предметам')+rows(subjects.map(t=>selectionRow('go:study',topicInfo[t.id]?.[1]||'code',t.title,fmt(t.mins)+' мин','purple')).join('')):'')+
+  (subjects.length?miniTitle('Время по предметам')+rows(subjects.map(t=>{
+   const archived=isArchivedGoal('studies',t.id);
+   return selectionRow(archived?'archivedStudy:'+t.id:'go:study',topicInfo[t.id]?.[1]||(t.id==='dev'?'code':'book'),t.title,
+    fmt(t.mins)+' мин'+(archived?' · Архив':''),'purple')
+  }).join('')):'')+
   (habits?miniTitle('Привычки')+rows(habits)+note('Бирюзовый день — получилось. Персиковый — сегодня нет. Серый — пропуск или нет отметки.'):'')+
   (weekText(report)?btn('weekCoach',ic('wave')+' Обсудить неделю','full action')+note('Покажу черновик с цифрами. Личные заметки и тексты задач останутся в дневнике.'):'')+btn('year','Мой год','full outline'))
 }
@@ -118,6 +126,10 @@ function habitBreakdown(k){
 }
 function insightClick(act,id){
  switch(act){
+ case 'goalArchive':openGoalArchive(id);break;
+ case 'missingGoal':missingGoalInfo(id);break;
+ case 'archivedStudy':case 'archivedHabit':archivedGoalInfo(act==='archivedStudy'?'studies':'habits',id);break;
+ case 'restoreStudy':case 'restoreHabit':returnArchivedGoal(act==='restoreStudy'?'studies':'habits',id);break;
  case 'week':showStats();break;
  case 'metric':showStats(id);break;
  case 'weekCoach':askReef('Разбери мою неделю без оценок и предложи одно небольшое изменение. Учти, что пропущенные дни не равны нулю.\n'+weekText(weeklyStats()),true);break;

@@ -75,7 +75,7 @@ function calmReef(){
  })
 }
 function reefReplies(){
- const todo=nextTask(date),d=getDay(date);
+ const todo=nextPlanned(date),d=getDay(date);
  if(inQuiet(secondsNow())||p.dayPlans[date]?.rest)return ['Я рядом. Отдыхай.','Тихо-тихо плыву.','Побудем в тишине?'];
  if(p.focus)return ['Я слежу за временем.','Ты в деле, а я рядом.','Если нужно, поставь таймер на паузу.'];
  if(calendarTasks(date).some(t=>t.state==='done')&&!todo)return ['Дай плавник!','Что помогло сегодня?','Я запомню твой ответ в дневнике.'];
@@ -85,8 +85,8 @@ function reefReplies(){
  if(d.food?.length)return ['Дай плавник!','Подберём блюдо на потом?','Можно начать с того, что дома.'];
  return ['Дай плавник!','О чём сегодня мечтаешь?','Давай выберем одно дело.']
 }
-function greetReef(){
- const active=$('shade').hidden?document.querySelector('.reef[data-act="pet"] .current-reef'):$('sheet').querySelector('.reef[data-act="pet"] .current-reef');
+function greetReef(control){
+ const active=control?.querySelector('.current-reef');
  if(!active)return;
  const headline=$('greeting');
  const home=!!headline&&active.closest('.greeting');
@@ -104,13 +104,18 @@ function greetReef(){
   },2200)
  }
  if(p.still||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ if(!quiet){
+  // Repeated taps restart the short wave on this mascot only.
+  void active.offsetWidth;
+  active.classList.add('fin-wave')
+ }
  const host=active.parentElement;
  host.querySelector('.reef-glints')?.remove();
  const glints=document.createElement('span');
  glints.setAttribute('aria-hidden','true');glints.className='reef-glints'+(quiet?' moonlight':'');
  const star='<path d="M12 1C13.4 9 15 10.6 23 12 15 13.4 13.4 15 12 23 10.6 15 9 13.4 1 12 9 10.6 10.6 9 12 1Z"/>';
  const music='<path d="M9 5 21 2V15A4.4 3.8 0 1 1 18 11.5V6L12 7.5V18A4.4 3.8 0 1 1 9 14.5Z"/>';
- const isMusic=home&&nextTask(date)?.subject==='music';
+ const isMusic=home&&nextPlanned(date)?.subject==='music';
  glints.innerHTML=[star,isMusic?music:star,star].map(glyph=>'<svg viewBox="0 0 24 24" fill="currentColor">'+glyph+'</svg>').join('');
  host.appendChild(glints);
  setTimeout(()=>glints.remove(),1750)
@@ -122,7 +127,7 @@ function coverWaves(){
 
 function upgradeRhythm(u){
  u.tasks??=[];u.notes??=[];u.trackers??=['food','sleep','habits'];
- identifyStudyGoals(u);
+ identifyStudyGoals(u);scheduleIds(u);
  u.routine??={areas:['duo'],minutes:25,energy:1,time:'13:15',remind:true};
  if(u.setup23&&u.ready3==null)u.ready3=true;
  if(u.ready3)u.guide21=true;
@@ -161,6 +166,7 @@ function renderScreen(){
  if(raw==='ERROR'){$('page').textContent='Не удалось открыть дневник. Не удаляй данные приложения.';return}
  if(!p){shell.dataset.section='login';$('page').innerHTML=profileChooser();return}
  if(needsSetup()||planner){shell.classList.add('wizard');shell.dataset.section='setup';setupChat();return}
+ if(tab==='chat')mountChatDay(date);
  $('top').hidden=false;
  activeHeader();
  const pages={today:todayPage,agenda:agendaPage,journal:journalPage,chat,diary:nutrition,goals,sport,health:wellness,study,kitchen:kitchenPage};
@@ -193,7 +199,6 @@ function hubPage(){
 function rhythmGo(t){
  stopReading();
  if(!Object.hasOwn(tabs,t))return;
- if(t!==tab)protectChatDay();
  if(voicePending?.active){Ritm.discardVoice();voiceCancelled()}
  if(Object.hasOwn(baseTabs,t)){
   navigation=[];parentTab=t
@@ -206,10 +211,6 @@ function rhythmGo(t){
   navigation=navigation.slice(-10)
  }
  if(t==='today')date=today();
- if(t==='chat'&&hiddenChatDay){
-  if((draft||attachment)&&hiddenChatDay!==date){date=hiddenChatDay;toast('Вернул черновик за '+stamp(date))}
-  hiddenChatDay=''
- }
  hide();tab=t;
  if(t==='chat')p.unreadCoach=false;
  render();window.scrollTo(0,0);
@@ -224,7 +225,6 @@ function rhythmBack(){
  if(planner&&planner.step>0)return wizardBack();
  if(planner&&p?.ready3){planner=null;render();return}
  if(p&&!needsSetup()&&tab!=='today'){
-  protectChatDay();
   const last=navigation.pop();
   if(last){
    tab=last.tab;date=tab==='today'?today():last.date;journalFilter=last.filter;
@@ -236,20 +236,25 @@ function rhythmBack(){
 }
 function zHidden(){return $('shade').hidden}
 function askReef(text,coach=false){
- if(pending)return toast('Дождись ответа Рифа');
- if((attachment||draft.trim()&&draft.trim()!==text)&&!confirm('Заменить текущий черновик в чате?'))return;
- medical=false;attachment='';draft=text;coachDraft=coach;go('chat');jump();
- $('draft')?.focus()
+ return startChatDraft(text,{coach,focus:true})
 }
-function rhythmClick(act,id,n){
+function rhythmClick(act,id,n,control){
  switch(act){
  case 'main':go(id);break;
  case 'hub':hubPage();break;
  case 'backHome':rhythmBack();break;
  case 'moveDay':date=shift(date,+id);render();window.scrollTo(0,0);break;
  case 'readAloud':readReply(id);break;
- case 'pet':greetReef();break;
+ case 'pet':greetReef(control);break;
  case 'quickVoice':go('chat');voiceInput();break;
+ case 'weeklyCourse':weeklyCourse(id);break;
+  case 'repeatView':openScheduledLesson(id);break;
+  case 'repeatOnce':repeatLaunch(id,'','edit');break;
+  case 'repeatDone':repeatLaunch(id,'','complete');break;
+  case 'repeatSkip':repeatLaunch(id,'','skip');break;
+  case 'repeatStart':repeatLaunch(id);break;
+ case 'repeatChoose':chooseForRepeat(id);break;
+ case 'repeatPick':repeatLaunch(id,n);break;
  case 'reefSettings':reefSettings();break;
  case 'tryNotice':if(Ritm.allowed())Ritm.sampleNotice?.();else Ritm.permit();break;
  default:return false;
@@ -258,6 +263,7 @@ function rhythmClick(act,id,n){
 }
 function reefSettings(){
  sheet('Риф',`<div class="center">${reef('study','medium-pet',true)}</div>`+
+ (!p.hideReef&&!p.still&&!matchMedia('(prefers-reduced-motion: reduce)').matches?note('Нажми на Рифа, чтобы дать плавник.'):'')+
  form('reefPrefs',checkRow('still','Уменьшить движение',p.still,'Учитывается и настройка телефона')+
   checkRow('hide','Скрыть персонажа',p.hideReef,'Подсказки и чат останутся')+
   (Ritm.readAloud?checkRow('readAloud','Кнопка «Послушать»',p.readAloud,'Для приветствия и ответов в чате. По нажатию передам текст синтезатору Android. Нужен установленный русский голос без сети.'):'')+
@@ -265,4 +271,7 @@ function reefSettings(){
   checkRow('trainer','Режим тренера',p.trainer,'В чате Риф предложит небольшой следующий шаг'))+
   btn('coaching','Когда писать первым','full')+btn('aiSettings','Модели и голос','full outline'))
 }
-window.notificationAccess=(id,status)=>{toast(status==='on'?'Уведомления разрешены':'Уведомления отключены в Android');if($('quiet'))alerts()};
+window.notificationAccess=(id,status)=>{
+ toast(status==='on'?'Уведомления разрешены':'Уведомления отключены в Android');
+ refreshPermissionViews()
+};

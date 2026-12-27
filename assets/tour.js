@@ -37,9 +37,9 @@ function showTourStep(step){
  tour.step=step;date=today();tab=['today','today','agenda','journal','today'][step];
  journalFilter='all';render();window.scrollTo(0,0);
  const food=document.querySelector('.tracker-row [data-act="meal"]')?.closest('.tracker-row');
- const tasks=calendarTasks(date);
+ const tasks=plannedTasks(date);
  const first=p.focus?'Таймер уже идёт. Здесь можно сделать паузу и сохранить результат.':
-  nextTask(date)?'Здесь ближайшее дело. Нажми большую кнопку, чтобы начать, а на три точки — чтобы изменить время.':
+  nextPlanned(date)?'Здесь ближайшее дело. Нажми большую кнопку, чтобы начать, а на три точки — чтобы изменить время.':
   tasks.some(t=>t.state==='done')?'Здесь можно подвести итоги дня. Чтобы добавить дело, нажми на три точки.':
   p.dayPlans[date]?.rest?'Ты оставил день без дел. На главной можно сделать запись, а через три точки — поменять план.':
   'Нажми «Собрать с Рифом». Подберём дела под твоё время и силы.';

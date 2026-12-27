@@ -57,7 +57,7 @@ function emptyDayGreeting(){
  return tips[age]||'С чего начнём сегодня?'
 }
 function todayPage(){
- const d=day(),task=nextTask(date),tasks=calendarTasks(date),f=p.focus;
+ const d=day(),task=nextPlanned(date),tasks=plannedTasks(date),f=p.focus;
  const complete=tasks.filter(t=>t.state==='done').length;
  const quiet=inQuiet(secondsNow())||(new Date().getHours()<6||new Date().getHours()>=23);
  const resting=!task&&!f&&!complete&&p.dayPlans[date]?.rest;
@@ -79,11 +79,11 @@ function focusCover(task,complete){
  const resting=!f&&!task&&!complete&&p.dayPlans[date]?.rest;
  let title=resting?'День без дел':f?focusTitle():task?taskTitle(task):complete?'Время для себя':'План на день';
  let subtitle=resting?'Можно просто сохранить мысль':f?'<span id="clockHome"></span>':task?esc(task.detail||areas[task.kind]?.[1]||'Личное дело')+' · '+esc(task.time):complete?'Можно записать, как всё прошло':'Выбери занятие и свой темп';
- let cta=resting?'Сделать запись':f?'К таймеру':!task?complete?'Подвести итоги':'Собрать с Рифом':task.kind==='duo'?(task.subject?'Открыть Duolingo':'Выбрать предмет'):task.kind==='health'||task.kind==='habit'?'Перейти к делу':'Начать на '+task.mins+' мин';
- let action=resting?'note':f?'focusPanel':task?'startTask:'+task.id:complete?'main:journal':'buildDay';
+ let cta=resting?'Сделать запись':f?'К таймеру':!task?complete?'Подвести итоги':'Собрать с Рифом':task.projected?'К уроку Duolingo':task.kind==='duo'?(task.subject?'Открыть Duolingo':'Выбрать предмет'):task.kind==='health'||task.kind==='habit'?'Перейти к делу':'Начать на '+task.mins+' мин';
+ let action=resting?'note':f?'focusPanel':task?.projected?planAction(task):task?'startTask:'+task.id:complete?'main:journal':'buildDay';
  return `<section class="focus-cover main-cover">
   ${coverWaves()}<div class="split">${tagText(ic(f?'clock':task?taskGlyph(task):'headphones')+(f?'В фокусе':task?'Фокус дня':'Твой ритм'))}
-  ${icon(f?'focusPanel':task?'task:'+task.id:'addPlan','more','Действия с планом')}</div>
+  ${icon(f?'focusPanel':task?planAction(task):'addPlan','more','Действия с планом')}</div>
   <h2>${esc(title)}</h2><p>${subtitle}</p>${btn(action,ic(resting?'edit':'play')+cta,'start-cta full center row')}</section>`
 }
 function trackerPanel(){
@@ -108,6 +108,7 @@ function habitPicker(){
  const available=Object.keys(habitTemplates).filter(k=>!habitBy(k)).map(k=>selectionRow('quit:'+k,'wave',kinds[k],'Тяга, расход и дни без употребления','purple')).join('');
  sheet('Мои привычки',(on?rows(on):note('Выбери только то, за чем хочешь наблюдать.'))+
   btn('edit','Добавить свою привычку','action full')+
+  goalArchiveButton('habits')+
   (available?miniTitle('Готовые трекеры')+rows(available)+note('Трекер появится в списке после первой записи.'):''))
 }
 function sleepPanel(t){
@@ -157,7 +158,7 @@ function saveNote(r){
  }
  const value={id:n?.id||uid(),day:r.day,time:n?.time||$('noteEdit').opened||secondsNow(),pinned:!!r.pinned,title:r.title.trim()||'Личная заметка',text:r.text.trim(),reminder:r.reminder};
  if(n){Object.assign(n,value);if(value.reminder)delete n.savedReminder}else p.notes.push(value);
-  if($('noteEdit')?.fromDraft){draft='';transcript=false;coachDraft=false}
+  if($('noteEdit')?.fromDraft)setCurrentDraft(null);
  if(tab==='journal')date=r.day;
  if(r.task&&findTask(r.task))finishTask(findTask(r.task));
  else done('Заметка сохранена');
@@ -185,17 +186,26 @@ function journalRows(){
  for(const f of d.food)add('food','food',f.title,(f.meal||'Еда')+(p.hideNutrition||f.k==null?'':' · '+fmt(+f.k)+' ккал'),f.time,'meal:'+f.id,'amber');
  for(const c of d.coffee||[])add('habit','coffee','Кофе','1 чашка',c.time,'coffeePanel','amber');
  for(const m of d.moves)add('health','sport',m.name||m.title||'Движение',fmt(+m.minutes)+' мин',m.time,'go:sport');
+ const titles=studyTitles(true);
  for(const [k,v] of Object.entries(d.study)){
   const extra=+v-sum(calendarTasks(date).filter(t=>t.state==='done'&&t.subject===k),'logged');
-  if(extra>0)add('study','book',topicInfo[k]?.[0]||p.studies.find(x=>x.id===k)?.name||'Занятие',fmt(extra)+' мин',
-   d.lessons?.filter(x=>x.topic===k).slice(-1)[0]?.time,'go:study')
+  const archived=isArchivedGoal('studies',k),known=Object.hasOwn(titles,k);
+  if(extra>0)add('study','book',known?titles[k]:'Занятие',fmt(extra)+' мин'+(archived?' · Архив':''),
+   d.lessons?.filter(x=>x.topic===k).slice(-1)[0]?.time,archived?'archivedStudy:'+k:known?'go:study':'missingGoal:studies')
  }
  for(const x of d.uses||[]){
   const title=(kinds[x.kind]||'Привычка')+(x.urge?' · тяга':!x.n&&x.paid?' · покупка':'');
   const text=[x.n?quantity(x.n,x.unit):'',pairedUrge(x)?x.urge+' → '+x.pause.after+' из 10':typeof x.urge==='number'&&x.urge?x.urge+'/10':'',x.note,x.paid?rub(x.paid):''].filter(Boolean).join(' · ');
   add('habit','wave',title,text,x.at?.slice(11),'quit:'+x.kind,'amber')
  }
- for(const h of p.habits.filter(h=>d.habits[h.id]))add('habit','goals',h.name,({yes:'Получилось',no:'Сегодня нет',skip:'Пропуск'})[d.habits[h.id]],'','habit:'+h.id,'amber');
+ const habitNames=new Map(historicalHabits([d]).map(h=>[h.id,h.name]));
+ for(const [id,value] of Object.entries(d.habits)){
+  if(!['yes','no','skip'].includes(value))continue;
+  const archived=isArchivedGoal('habits',id),title=habitNames.get(id);
+  const result=({yes:'Получилось',no:'Сегодня нет',skip:'Пропуск'})[value];
+  add('habit','goals',title||'Привычка без названия',result+(archived?' · Архив':''),'',
+   archived?'archivedHabit:'+id:title?'habit:'+id:'missingGoal:habits','amber')
+ }
  if(d.water!=null)add('food','water','Вода',fmt(d.water)+' мл','','waterPanel','sky');
  if(d.mood)add('health','face','Настроение',[d.mood.feel+' из 10',d.mood.energy?'Энергия '+d.mood.energy+' из 10':'',d.mood.journal].filter(Boolean).join(' · '),d.mood.time,'mood','purple');
  if(sleepOf(d)!=null||d.note||d.score)add('health','moon','Сон и самочувствие',
@@ -257,14 +267,14 @@ function rhythmSubmit(f,r,fd){
  if(wizardSubmit(f.id,r))return true;
  switch(f.id){
  case 'taskEdit':submitTask(f,r);break;
- case 'finishTask':finishTask(findTask(f.taskId),+r.mins||0,r.detail,r.completedSubject,!!r.trackHabit,f.recordDay);break;
+ case 'finishTask':finishTask(f.repeatLesson||findTask(f.taskId),+r.mins||0,r.detail,r.completedSubject,!!r.trackHabit,f.recordDay);break;
  case 'trackers':p.trackers=Object.keys(r).filter(k=>Object.hasOwn(trackers,k));done('Главная обновлена');break;
  case 'noteEdit':saveNote(r);break;
  case 'eveningReview':saveEveningReview(f,r);break;
  case 'sleepEdit':{
-  const d=day();Object.assign(d,{sleep:+r.sleep,bed:r.bed,wake:r.wake,quality:r.quality,sleepTime:secondsNow()});
+  const d=day();supersedeChat(date,'sleep');Object.assign(d,{sleep:+r.sleep,bed:r.bed,wake:r.wake,quality:r.quality,sleepTime:secondsNow()});
   if(r.task&&findTask(r.task))finishTask(findTask(r.task));else done('Сон записан');break}
- case 'waterEdit':day().water=+r.water;done('Итог исправлен');break;
+ case 'waterEdit':supersedeChat(date,'water');day().water=+r.water;done('Итог исправлен');break;
  case 'reefPrefs':p.readAloud=!!r.readAloud;p.still=!!r.still;p.hideReef=!!r.hide;p.privateDuo=!!r.private;p.trainer=!!r.trainer;done('Настройки Рифа сохранены');break;
  default:return foodSubmit(f,r,fd)||connectionSubmit(f,r)||coachSubmit(f,r)
  }

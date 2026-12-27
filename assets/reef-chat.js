@@ -27,11 +27,11 @@ function chat(){
  const list=p.messages.filter(m=>m.date===date);
  const connected=activeAccount();
  const name=connected?'Текст　/　'+serviceName():'На телефоне · Подключить ИИ';
- const next=nextTask(date);
+ const next=nextPlanned(date);
  const greeting=p.name==='Мой профиль'?'Привет!':'Привет, '+esc(p.name)+'!';
  const nudge=next?next.kind==='duo'&&next.subject&&!p.noLocal?'Передумал? Открой карточку или напиши «Лучше '+(next.subject==='music'?'английский':'музыка')+'».':'Открыть ближайшее дело?':
   p.dayPlans[date]?.rest?'Ты оставил день для себя. Я рядом.':(p.trainer?'Я Риф, твой тренер.':'Я Риф.')+' Что сделаем вместе?';
- const focus=next?btn('task:'+next.id,ic(taskGlyph(next))+'<span class="flex">'+esc(taskTitle(next))+' · '+next.time+'</span>'+ic('arrow'),'row active-lesson'):
+ const focus=next?btn(planAction(next),ic(taskGlyph(next))+'<span class="flex">'+esc(taskTitle(next))+' · '+next.time+'</span>'+ic('arrow'),'row active-lesson'):
   btn('chatPlan',ic('calendar')+' Собрать план дня','row');
  const intro=!list.length?`<div class="bubble">${greeting} ${nudge}</div>
   <div class="intro-options">${focus}
@@ -40,18 +40,19 @@ function chat(){
  return `<div id="balanceBanner">${balanceWarning()}</div>
  <div id="thread"><div class="reef-chat-top">${reef(pending?'listen':'welcome',list.length>4?'medium-pet':'big-pet',true)}
   ${btn('aiSettings',esc(name),'provider-name')}${isToday()?'':dayLink()}</div>
+  ${otherDraftCount()?btn('otherDrafts','Другие черновики · '+otherDraftCount(),'text-button draft-link'):''}
   ${intro}${list.length>35?note('Последние 35 сообщений за день'):''}
   ${list.slice(-35).map(messageView).join('')}
   ${pending?'<div class="bubble waiting">Риф думает…</div>':''}</div>
  <div class="quick">${btn('meal','+ Еда')}${btn('habitPicker','Привычки')}${btn('chatTools','Ещё '+ic('more'))}</div>
  <div class="composer"><div id="dictation" role="status"></div>
- ${coachDraft?btn('clearCoach','Вопрос Рифу · Вернуть обычный ввод','text-button small-mode'):''}
+ ${medical?btn('clearMedical','Здоровье · Отменить вопрос','text-button small-mode'):coachDraft?btn('clearCoach','Вопрос Рифу · Вернуть обычный ввод','text-button small-mode'):''}
  ${attachment?`<div class="row">${attachment.startsWith('data:image')?`<img src="${esc(attachment)}" width="52" height="52" alt="Вложение">`:'PDF'} Вложение ${icon('unpick','x','Убрать')}</div>`:''}
  <div class="row">${icon('pick','photo','Выбрать фото или PDF')}<textarea rows="1" id="draft" class="flex" maxlength="4000" placeholder="Напиши Рифу" aria-label="Сообщение Рифу"></textarea>${icon('voice','mic','Продиктовать сообщение')}<button type="button" class="action icon" data-act="send" aria-label="Продолжить">${ic('send')}</button></div></div>
  <small id="route" aria-live="polite"></small>`
 }
 function chatExtras(){
- sheet('Чем помочь?',rows(selectionRow('chatPlan','calendar','План на день','По времени и силам')+
+ sheet('Чем помочь?',rows((otherDraftCount()?selectionRow('otherDrafts','edit','Другие черновики','В памяти · '+otherDraftCount()):'')+selectionRow('chatPlan','calendar','План на день','По времени и силам')+
   selectionRow('menuAI','basket','Меню и корзина','Бюджет и продукты дома','amber')+
   selectionRow('meal','food','Записать еду','Вручную или по БЖУ')+
   selectionRow('pauseSupport','wave','Побыть с Рифом','Минута без записи')+
@@ -97,6 +98,8 @@ function eventDescription(a){
  })[a.type]||'Запись';
  let label='';
  if(a.type==='askSmoke'||a.type==='clarify')label='Уточни вид';
+ else if(a.type==='water'&&!a.amount)label='Укажи объём';
+ else if(topicInfo[a.type]&&!a.amount)label='Укажи минуты';
  else if(a.type==='food')label=fmt(a.amount)+' ккал';
  else if(a.type==='coffee')label=fmt(a.amount)+' '+plural(a.amount,['чашка','чашки','чашек']);
  else if(a.type.startsWith('clean'))label='Отметка';
@@ -105,6 +108,7 @@ function eventDescription(a){
 }
 const choiceEvents=['askSmoke','duo','clarify'];
 function reviewLine(a,i){
+ if(a.type==='lessonReport'||a.type==='unknownPart')return lessonReviewLine(a,i);
  const {name,label}=eventDescription(a),needs=choiceEvents.includes(a.type);
  const s=a.logDay;
  const type=a.type;
@@ -128,7 +132,7 @@ function showReview(text,items,fromAI=null){
 function renderReview(){
  if(!review)return;
  if(!review.items.length){review=null;hide();return}
- const {text,items,voice}=review,unresolved=items.some(a=>choiceEvents.includes(a.type));
+ const {text,items,voice}=review,unresolved=items.some(unresolvedEvent);
  sheet('Проверить запись',`<section class="voice-check">
   ${voice?'<div class="center">'+reef('listen','small-pet')+'</div>'+audioWave()+note('Голос · Проверь расшифровку'):''}
   <div class="card"><small>${voice?'Распознанный текст':'Из сообщения'}</small><p>${esc(text)}</p>${review.fromAI?'':btn('editReview','Исправить текст','text-button')}</div>
@@ -138,6 +142,8 @@ function renderReview(){
   ${btn('hide','Отмена','ghost full')}</section>`)
 }
 function adjustEvent(index){
+ const item=review.items[index];
+ if(item.type==='lessonReport')return lessonReportPanel({...item,s:item.logDay},index);
  const a=review.items[index],{name}=eventDescription(a);
  const study=!!topicInfo[a.type]||a.type==='dev',countable=kinds[a.type]&&a.unit!=='ml'||['coffee','steps'].includes(a.type);
  const field=kinds[a.type]?units[a.unit]||units[modeKey(a.type)]:({water:'Миллилитры',coffee:'Чашки',steps:'Шаги',food:'Ккал'})[a.type]||'Минут';
@@ -151,7 +157,7 @@ function adjustEvent(index){
 function confirmReview(){
  if(!review)return;
  const {text,items,fromAI}=review;
- if(items.some(a=>choiceEvents.includes(a.type)))return;
+ if(items.some(unresolvedEvent))return renderReview();
  if(items.some(isPastEventInvalid))return toast('Исправь время. Оно ещё не наступило.');
  const possible=items.some(a=>topicInfo[a.type]||a.type==='dev');
  if(possible&&items.some(a=>p.focus?.id===a.type||(getDay(a.logDay).lessons||[]).some(x=>x.topic===a.type&&Date.now()-x.at<=3600000))&&
@@ -162,7 +168,8 @@ function confirmReview(){
   const result=applyEvents(items,fromAI.date);
   if(!result.changes.length)return toast('Проверь дату, количество и отметки');
   fromAI.changes=result.changes;fromAI.logged=result.labels.join('\n');delete fromAI.suggestions;done();jump()
- }else localEntry(text,items);
+ }else if(items.some(a=>a.type==='lessonReport'))recordLessonEvents(text,items);
+ else localEntry(text,items);
  if(zHidden()){transcript=false;review=null;reactReef()}
 }
 function isPastEventInvalid(a){
@@ -217,7 +224,10 @@ function submitReef(){
  const text=draft.trim();
  if(!text&&!attachment)return toast('Напиши сообщение или выбери файл');
  if(/(?:gk|sk)-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{25,}/.test(text))return toast('Введи ключ только в профиле');
- if(!attachment&&noteIntent.test(text))return noteFromChat(text);
+ if(noteIntent.test(text)){
+  if(attachment&&!confirm('В личную заметку попадёт только текст. Убрать вложение после сохранения?'))return;
+  return noteFromChat(text)
+ }
  if(supportFromChat(text))return;
  if(attachment||medical||coachDraft)return prepare();
  if(reminderIntent.test(text))return reminderFromChat(text);
@@ -227,17 +237,18 @@ function submitReef(){
  if(replacement)return switchLessonPanel(replacement);
  const request=dayRequest(text);
  if(request)return startDayRequest(text,request);
+ if(!p.noLocal&&openLessonReport(text))return;
  const macros=simpleMacros(text);
  if(!p.noLocal&&weightedChat(text,macros))return;
  if(macros)return macroReply(text,macros);
- if(!p.noLocal&&(servingFromChat(text)||reviseMenuFromChat(text)||openLessonReport(text)))return;
+ if(!p.noLocal&&(servingFromChat(text)||reviseMenuFromChat(text)))return;
   if(eventForm())return;
  if(/^(?:\/меню|меню|корзина)$/i.test(text)){draft='';go('kitchen');return}
  if(menuIntent(text)){
   if(!p.noLocal&&localBudgetMeal(text))return mealIdeas();
   if(activeAccount())return prepare();
   if(mealWish.test(text)||/(?:на (?:весь )?день|дневное меню|на сутки)/i.test(text))return mealIdeas();
-  return sheet('Меню и корзина',note('Подберу блюда из 15 рецептов на телефоне. Проверь продукты, ограничения и цены. Для других рецептов можно подключить модель.')+
+  return sheet('Меню и корзина',note('Подберу блюда из рецептов на телефоне. Проверь продукты, ограничения и цены. Для других рецептов можно подключить модель.')+
     btn('mealIdeas','Идеи из моих продуктов','action full')+btn('sampleMenu','Пример на 500 ₽','outline full')+btn('go:kitchen','Моё меню','full')+btn('aiSettings','Подключить ИИ','full outline'))
  }
  if(!p.noLocal){
@@ -248,7 +259,7 @@ function submitReef(){
   if(/(?:^|\s)0+(?:[,.]0+)?\s*(?:затяж|сигарет|сеанс|банк|мл)|ноль (?:сигарет|затяж)/i.test(text)&&!parseText(text).length)
    return localCoach(text,'Запись об употреблении не добавил. Если хочешь отметить день без привычки, выбери её в трекере.');
   if(/^(?:\/совет|что дальше\??|что мне делать\??)$/i.test(text)&&!activeAccount()){
-   const t=nextTask(date);
+   const t=nextPlanned(date);
    return localCoach(text,t?'В плане «'+taskTitle(t)+'». Попробуй начать с '+Math.min(5,t.mins)+' минут. Я рядом.':'Выбери одно дело на пять минут. Нажми «Ещё» и соберём план на день.')
   }
  }
@@ -258,12 +269,20 @@ function reefChatClick(act,id,n){
  if(lessonSwitchClick(act,id))return true;
  switch(act){
  case 'summary':openSummary(id);break;
+ case 'otherDrafts':otherDrafts();break;
+ case 'returnDraft':case 'dropChatDraft':pickDraft(id,n,act==='dropChatDraft');break;
+ case 'clearMedical':
+  if(confirm('Удалить черновик вопроса'+(attachment?' и убрать вложение':'')+'? Записи в разделе «Здоровье» останутся.')){
+   setCurrentDraft(null);render();$('draft')?.focus()
+  }
+  break;
   case 'chatTools':chatExtras();break;
  case 'directAI':hide();coachDraft=true;prepare();break;
   case 'clearCoach':coachDraft=false;render();$('draft')?.focus();break;
  case 'chatPlan':startWizard(date);break;
  case 'tryMacro':askReef('БЖУ 30/10/40');break;
- case 'editReview':hide();$('draft')?.focus();break;
+ case 'manualOnce':case 'manualRepeat':chooseReminderMode(act==='manualRepeat');break;
+  case 'editReview':hide();$('draft')?.focus();break;
  case 'dropEvent':review.items.splice(+id,1);renderReview();break;
  case 'clarifyEvent':{
   const a=review.items[+id];a.type=n;

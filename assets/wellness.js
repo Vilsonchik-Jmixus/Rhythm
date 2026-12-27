@@ -12,7 +12,7 @@ function activityWeek() {
 
 function wellness(){
  const d=day(),visits=p.visits.slice().sort((a,b)=>Number(!!a.done)-Number(!!b.done)||a.when.localeCompare(b.when));
- const visitRow=v=>row('clock',esc(v.title),new Date(v.when).toLocaleString('ru',{month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'})+(v.done?' · Завершён':''),icon('visit:'+v.id,'arrow','Открыть визит'));
+ const visitRow=v=>row('clock',esc(v.title),new Date(v.when).toLocaleString('ru',{month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit'})+(v.done?' · Завершён':v.muted?' · Без напоминания':mutedVisit(v)?' · Тихие часы':''),icon('visit:'+v.id,'arrow','Открыть визит'));
  const labs=p.labs.slice().sort((a,b)=>b.date.localeCompare(a.date));
  const labRow=l=>row('bars',esc(l.name)+' · '+esc(l.value)+' '+esc(l.unit),stamp(l.date)+' '+l.date.slice(0,4)+' · '+esc(l.ref||'Нет интервала'),icon('lab:'+l.id,'arrow','Показатель'));
  const link=(action,k,title)=>btn(action,ic(k)+'<span>'+title+'</span>','well-link');

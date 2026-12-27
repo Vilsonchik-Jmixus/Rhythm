@@ -36,7 +36,7 @@ function route(){
  const here=!coachDraft&&(!text||lessonSwitchIntent(text)||dayRequest(text)||simpleMacros(text)||reminderIntent.test(text)||/^\/(?:план|неделя|дневник|привычки|таймер|меню|вечер)/i.test(text)||
   !p.noLocal&&(localBudgetMeal(text)||eveningIntent(text)||summaryIntent(text)||lessonReportFromText(text)||parseServing(text,date,today())||
     p.menus?.[date]?.dishes?.length&&menuRevisionIntent(text)||weightedChat(text,null,true)||parseText(text).length||textFood(text).length)||!Ritm.connected(p.id)&&menuIntent(text));
- $('route').textContent=pending?'Жду ответ от '+pending.source+'…':urgeSignal(text)?'Личная пауза · без записи в чат':attachment?'Вложение · проверь перед отправкой':noteIntent.test(text)?'Личная заметка · только на телефоне':medical?'Вопрос о здоровье · отправка после проверки':here?'Записи на телефоне · ИИ по запросу':Ritm.connected(p.id)?'К модели после подтверждения':'Для вопросов подключи ключ в профиле'
+ $('route').textContent=pending?'Жду ответ от '+pending.source+'…':urgeSignal(text)?'Личная пауза · без записи в чат':noteIntent.test(text)?'Личная заметка · только текст на телефоне':attachment?'Вложение · проверь перед отправкой':medical?'Вопрос о здоровье · отправка после проверки':here?'Записи на телефоне · ИИ по запросу':Ritm.connected(p.id)?'К модели после подтверждения':'Для вопросов подключи ключ в профиле'
 }
 function chatLayout(){
  $('shell').classList.toggle('talk',!!p&&tab==='chat');
@@ -63,7 +63,7 @@ function shortPlan(){
 }
 function schedulePanel(){
  sheet('Вопросы Рифа',`<div class="hero"><small>Следующий вопрос по плану</small><h3>${shortPlan()}</h3>${note(Ritm.allowed()?'Android может задержать уведомление.':'Разреши уведомления, чтобы видеть вопросы вне чата.')}</div>`+
- [8,9,4].map(i=>{let r=p.reminders.find(x=>x.type===i);return row('clock',remNames[i],r.on?r.time+' · '+[...r.days].map(n=>week[n-1]).join(' '):'Выключено',icon('alarm:'+p.reminders.indexOf(r),'arrow','Время и дни'))}).join('')+
+ [8,9,4].map(i=>{let r=p.reminders.find(x=>x.type===i);return row('clock',remNames[i],r.on?reminderLabel(r):'Выключено',icon('alarm:'+p.reminders.indexOf(r),'arrow','Время и дни'))}).join('')+
  btn('coachOn','Включить все три','action full')+btn('coachOff','Отключить вопросы','full ghost')+
  form('topics',`<label>О чём спрашивать днём<select name="topic">${[['study','Учёба'],['walk','Движение'],['mood','Самочувствие']].map(([id,n])=>`<option value="${id}" ${p.topic===id?'selected':''}>${n}</option>`).join('')}</select></label>
  <label class="row"><input name="skip" type="checkbox" ${p.skipDone?'checked':''}>Пропускать дневной вопрос, когда дело сделано</label>`+note('Для учёбы учитываются пройденный урок или цели в минутах, для движения — запись занятия, для самочувствия — отметка настроения. Утром и вечером остаются общие вопросы.'),'Сохранить тему')+

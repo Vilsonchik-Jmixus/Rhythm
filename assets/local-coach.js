@@ -6,41 +6,23 @@ const reminderIntent=/^\/?напомни(?: мне)?(?=\s|[:,.]|$)[\s:,.]*/i;
 const mealWish=/(?:предложи|подбери|придумай|посоветуй|составь|что (?:мне |можно |лучше )?(?:есть|съесть|поесть|приготовить|сготовить|взять)|идеи? (?:для|на)).{0,55}(?:завтрак|обед|ужин|перекус|блюд|рацион|поесть|приготовить)|(?:что (?:мне |можно |бы )?(?:поесть|съесть|приготовить|сготовить)|чем (?:мне )?(?:позавтракать|пообедать|поужинать|перекусить)|что (?:у нас |есть )?на (?:завтрак|обед|ужин|перекус))/i;
 function budgetMeal(s){
  const t=foodName(s);
- if(!/\d\s*(?:[₽]|руб(?:ль|ля|лей)?\.?(?![а-я])|р\.?(?![а-я]))/.test(t))return false;
+ const money=/\d\s*(?:[₽]|руб(?:ль|ля|лей)?\.?(?![а-я])|р\.?(?![а-я]))/.test(t);
+ const bare=/(?:на (?:день|сегодня)|бюджет)\s*[:=—-]?\s*\d{2,5}(?:[.,]\d{1,2})?\s*(?:$|[,.!?;](?!\d))/.test(t);
+ const kitchenWords=/белк|белок|протеин|продукт|приготов|на еду|на питани|покуша|овощ|куриц|гречк|хлопь|творог|яиц|яйц|банан|молок|завтрак|обед|ужин|перекус|меню|корзин/;
+ if(!money&&!(bare&&kitchenWords.test(t)))return false;
  if(/потратил|заплати|купил|выпил|выкурил|покурил|энергетик|сигарет|такси|проезд|абонемент|акци[яию]|подписк|сравни цен/.test(t))return false;
- return /белк|белок|протеин|продукт|приготов|на еду|на питани|покуша|на сегодня|на день|на одного|глобус|побольше.*овощ|в магазине|бюджет|завтрак|обед|ужин|перекус|меню|корзин/.test(t)
+ return kitchenWords.test(t)||/на сегодня|на день|на одного|глобус|в магазине|бюджет/.test(t)
 }
 function localBudgetMeal(text){
  return budgetMeal(text)&&(!Ritm.connected(p.id)||!/(?:собери|подбери|придумай|составь|предложи|сделай|спроси|нейросет|модел[ьи]|через ии)/i.test(text))
 }
 const menuIntent=s=>mealWish.test(s)||budgetMeal(s)||/меню|корзин|список покупок|купить на|приготовить.*(?:есть|из)|бюджет/i.test(s);
-function reminderParts(text){
- let body=text.replace(reminderIntent,'').trim();
- const relative=/(?:^|\s)через\s+((?:\d{1,4}|[а-яё]+)(?:\s+[а-яё]+)?\s*(?:мин(?:ут[а-я]*)?|час(?:а|ов)?)|полчаса|четверть часа|час)(?![а-яё])/i;
- const wait=body.match(relative);
- if(wait){
-  const mins=duration(planNumerals(wait[1]));
-  if(mins>0&&mins<=1440*7){
-   const when=new Date(Date.now()+mins*60000);
-   return {title:body.replace(relative,' ').trim(),day:iso(when),time:when.toTimeString().slice(0,5)}
-  }
- }
- const dayRe=/(?:^|\s)(сегодня|завтра|послезавтра)(?![а-яё])/i;
- const dayWord=body.match(dayRe)?.[1]?.toLowerCase();
- const day=shift(today(),dayWord==='завтра'?1:dayWord==='послезавтра'?2:0);
- const spoken=/(?:^|\s)в\s+([а-яё]+|\d{1,2})(?:\s+час[а-яё]*)?\s+(утра|вечера|дня|ночи)(?![а-яё])/i;
- const clock=/(?:^|\s)(?:в\s+)?([01]?\d|2[0-3]):([0-5]\d)(?!\d)/;
- const say=body.match(spoken),mark=body.match(clock)||say&&planNumerals(say[0]).match(clock);
- if(!mark)return {title:body.replace(dayRe,' ').trim(),day,time:''};
- const title=body.replace(say?spoken:clock,' ').replace(dayRe,' ').replace(/\s+/g,' ').replace(/^[\s,.:—-]+|[\s,.:—-]+$/g,'');
- return {title,day,time:mark[1].padStart(2,'0')+':'+mark[2]}
-}
 function noteFromChat(text){
  let body=text.replace(noteIntent,''),reminder='';
  const match=body.match(/(?:^|[\s,.!—-]+)напомни(?: мне)?\s+(.+)$/i);
  if(match){
   const when=reminderParts(match[1]);
-  if(when.time&&!when.title){
+  if(when.time&&!when.title&&!when.repeat&&!when.error){
    body=body.slice(0,match.index).trim();
    reminder=when.day+'T'+when.time
   }
@@ -48,15 +30,6 @@ function noteFromChat(text){
  noteEditor({day:date,text:body,reminder});
  $('noteEdit').fromDraft=true;
  if(!body)$('noteEdit').elements.text.focus()
-}
-function reminderFromChat(text){
- const topic=lessonTopic(text),when=reminderParts(text);
- const slot=when.time?{time:when.time,day:when.day}:startFor(when.day,p.routine.time,10);
- const mins=duration(when.title)||10;
- const task=topic?{kind:'duo',subject:topic,title:topicInfo[topic][0],detail:'Один урок в Duolingo'}:
-  {kind:'other',title:when.title};
- taskEditor({...task,...slot,mins,remind:true,chatText:text});
- if(!when.time)toast('Предложил время. Проверь его перед сохранением.')
 }
 function summaryIntent(text){
  const s=text.toLowerCase().replace(/ё/g,'е').replace(/[?!.,]+$/,'').replace(/\s+/g,' ').trim();
@@ -72,7 +45,7 @@ function dailyAnswer({day:s,type}){
  const header=prettyDate(s,{day:'numeric',month:'long'})+'\n';
  const d=getDay(s);
  if(type==='tasks'){
-  const all=calendarTasks(s),left=all.filter(t=>t.state==='todo'),done=all.filter(t=>t.state==='done');
+  const all=plannedTasks(s),left=all.filter(t=>t.state==='todo'),done=all.filter(t=>t.state==='done');
   const tasks=[
    ...left.map(t=>t.time+'　'+taskTitle(t)+' · '+t.mins+' мин'),
    ...p.visits.filter(v=>!v.done&&v.when?.slice(0,10)===s).map(v=>v.when.slice(11,16)+'　Визит'),
@@ -84,7 +57,7 @@ function dailyAnswer({day:s,type}){
  }
  if(type==='water')return header+(d.water==null?'По воде записей пока нет.':'Записано воды · '+fmt(d.water)+' мл.')
  if(type==='study'){
-  const totals=Object.entries(studyTitles()).filter(([k])=>d.study?.[k]>0).map(([k,name])=>name+' · '+fmt(d.study[k])+' мин');
+  const totals=Object.entries(studyTitles(true)).filter(([k])=>d.study?.[k]>0).map(([k,name])=>name+' · '+fmt(d.study[k])+' мин');
   const lessons=calendarTasks(s).filter(t=>t.kind==='duo'&&t.state==='done');
   const unmeasured=[...new Set(lessons.filter(t=>!d.study?.[t.subject]).map(taskTitle))];
   for(const name of unmeasured)totals.push(name+' · без минут');

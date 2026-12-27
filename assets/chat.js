@@ -101,11 +101,16 @@ function applyEvents(items,sourceDate){
     if(courseMins(d)+x>1440)continue;
     (d.lessons??=[]).push({topic:type,amount:x,source:'chat',id:change.id,time:a.time||secondsNow(),at:Date.now()})
    }
-   if(type==='sleep')d.sleepTime=a.time||secondsNow();
+   if(type==='sleep'){
+    change.prevTime=d.sleepTime||null;
+    change.time=d.sleepTime=a.time||secondsNow()
+   }
+   if(type==='water')change.delta=x;
+   if(target===d.study)change.linked=true;
    change.prev=target[type]??null;
    change.after=type==='sleep'?Math.round(x/6)/10:type==='steps'?x:(+target[type]||0)+x;
    target[type]=change.after;
-   label=({dev:'Программирование',eng:'Английский',math:'Математика',chess:'Шахматы',music:'Музыка',steps:'Шаги за день',sleep:'Сон',water:'Вода'})[type]+' · '+fmt(type==='sleep'?change.after:x)+({sleep:' ч',steps:'',water:' мл'}[type]||' мин')
+   label=({dev:'Программирование',eng:'Английский',math:'Математика',chess:'Шахматы',music:'Музыка',steps:'Шаги за день',sleep:'Сон',water:'Вода'})[type]+' · '+fmt(type==='sleep'?change.after:x)+({sleep:' ч',steps:'',water:' мл'}[type]??' мин')
   }
   changes.push(change);labels.push((s!==sourceDate?stamp(s)+' · ':'')+label)
  }
@@ -116,50 +121,133 @@ function revisedFoodChange(a){
  const current=getDay(a.s).food?.find(x=>x.id===a.id);
  return current&&(!a.revision||a.revision!==current.revision)
 }
+// An explicit correction of a daily total owns the new value. Never replay a
+// previous chat receipt over it, even when both numbers happen to be equal.
+const chatStudy=a=>['dev','eng','math','chess','music'].includes(a.type);
+function supersedeChat(s,kind,key){
+ for(const m of p.messages){
+  for(const a of m.changes||[]){
+   if(a.s!==s)continue;
+   if(kind==='habit'?a.h===key&&a.type.startsWith('clean'):
+     kind==='study'?chatStudy(a)&&(a.studyId||a.type)===key:a.type===kind)a.replaced=true
+  }
+ }
+}
+function subsequentTotals(a){
+ const all=p.messages.flatMap(m=>m.changes||[]);
+ const start=all.indexOf(a);
+ return start<0?[]:all.slice(start+1).filter(b=>!b.replaced&&b.s===a.s&&b.type===a.type&&b.after!=null)
+}
+function linkedTotals(a,d,later){
+ const same=(x,y)=>x===y||x!=null&&x!==''&&y!=null&&y!==''&&+x===+y;
+ let after=a.after;
+ for(const other of later){
+  if(!same(other.prev,after))return false;
+  after=other.after
+ }
+ return same(d[a.type],after)
+}
+function previousValue(target,key,value){
+ if(value==null)delete target[key];else target[key]=value
+}
+// Return a reason before changing anything. IDs let us undo individual events
+// in any order. Legacy journals with totals only require an exact match.
+function changedSinceLog(a){
+ const d=getDay(a.s);
+ if(a.replaced)return 'поздняя правка';
+ if(a.type==='lessonReport')return '';
+ if(a.type==='food')return d.food?.some(x=>x.id===a.id)?'':'блюдо уже удалено';
+ if(a.type==='coffee')return a.ids?.some(id=>d.coffee?.some(x=>x.id===id))?'':'кофе уже удалён';
+ if(a.type==='walk'||a.type==='workout')return d.moves?.some(x=>x.id===a.id)?'':'занятие уже удалено';
+ if(a.type==='duration')return d.moves?.some(x=>x.id===a.id&&x.minutes===a.after)?'':'время изменено';
+ if(a.type.startsWith('clean')){
+  const tag=a.type.slice(5).toLowerCase();
+  return a.h&&d.habits?.[a.h]==='yes'&&!consumed(d,tag)?'':'отметка привычки изменилась'
+ }
+ if(Object.hasOwn(kinds,a.type)||a.type==='craving')return d.uses?.some(x=>x.id===a.id)?'':'запись уже удалена';
+ if(chatStudy(a)){
+  const key=a.studyId||a.type,current=d.study?.[key],entry=d.lessons?.find(x=>x.id===a.id&&x.topic===key);
+  if(entry)return !entry.manualTotal&&entry.amount>0&&current>=entry.amount?'':'минуты изменены';
+  const reserved=sum((d.lessons||[]).filter(l=>l.topic===key&&!l.manualTotal),'amount');
+  return !a.linked&&current===a.after&&a.after>Number(a.prev||0)&&Number(a.prev||0)>=reserved?'':'минуты изменены'
+ }
+ if(a.type==='water'){
+  const delta=a.delta??a.after-Number(a.prev||0);
+  return delta>0&&d.water>=delta&&(a.delta!=null||linkedTotals(a,d,subsequentTotals(a)))?'':'итог воды изменён'
+ }
+ if(a.type==='steps'||a.type==='sleep')return linkedTotals(a,d,subsequentTotals(a))?'':'итог дня изменён';
+ return 'проверь исходную запись'
+}
+function undoDailyTotal(a,d){
+ if(chatStudy(a)){
+  const key=a.studyId||a.type;
+  const entry=d.lessons?.find(x=>x.id===a.id&&x.topic===key);
+  if(!entry)previousValue(d.study,key,a.prev);
+  else{
+   d.lessons=d.lessons.filter(x=>x!==entry);
+   const remaining=d.study[key]-entry.amount;
+   previousValue(d.study,key,!remaining&&a.prev==null?null:remaining)
+  }
+  return
+ }
+ const later=subsequentTotals(a);
+ if(a.type==='water'){
+  const delta=a.delta??a.after-Number(a.prev||0);
+  // A glass is additive. Removing it also updates the starting point of any
+  // later receipts, preserving both quick-add buttons and subsequent glasses.
+  for(const b of later){
+   b.prev=b.prev===a.after&&a.prev==null?null:Math.max(0,Number(b.prev||0)-delta);
+   b.after-=delta
+  }
+  const left=d.water-delta;
+  previousValue(d,'water',!left&&a.prev==null?null:left);
+  return
+ }
+ if(later.length){
+  // Steps and sleep replace the daily total. Unlink the earlier version
+  // without changing the displayed value or reviving it on the next undo.
+  later[0].prev=a.prev;
+  if(a.type==='sleep')later[0].prevTime=a.prevTime||null;
+  return true
+ }
+ previousValue(d,a.type,a.prev);
+ if(a.type==='sleep')previousValue(d,'sleepTime',a.prevTime)
+}
 function undoEvents(id){
- let m=p.messages.find(m=>m.id===id&&m.date===date);if(!m?.changes?.length)return;
+ const m=p.messages.find(m=>m.id===id&&m.date===date);if(!m?.changes?.length)return;
+ if(!canUndoLessonReports(m.changes))return toast('Урок изменён позднее. Проверь его в плане.');
  const revised=m.changes.filter(revisedFoodChange);
- if(revised.length){
-  const keep='Блюдо могло измениться в дневнике. Оставлю его как есть.';
-  if(revised.length===m.changes.length)return toast(keep);
+ const changed=m.changes.filter(a=>!revised.includes(a)&&changedSinceLog(a));
+ if(revised.length||changed.length){
+  const keep=[revised.length?'Блюдо могло измениться в дневнике. Оставлю его как есть.':'',
+   changed.length?'Сохраню более свежие данные. Причина — '+changedSinceLog(changed[0])+'.':''].filter(Boolean).join(' ');
+  if(revised.length+changed.length===m.changes.length)return toast(keep);
   if(!confirm(keep+' Отменить только остальные записи?'))return
  }
- for(let a of m.changes.slice().reverse()){
-  if(revised.includes(a))continue;
-  let d=day(a.s);
+ let hasLater=false;
+ for(const a of m.changes.slice().reverse()){
+  if(revised.includes(a)||changed.includes(a))continue;
+  const d=day(a.s);
   if(a.type==='lessonReport'){
    if(!undoLessonReport(a))return toast('Урок изменён позднее. Проверь его в плане.')
-  }else if(a.type==='duration'){let item=d.moves.find(x=>x.id===a.id);if(item&&item.minutes===a.after)item.minutes=a.prev}
+  }else if(a.type==='duration')d.moves.find(x=>x.id===a.id).minutes=a.prev;
   else if(a.type==='coffee')d.coffee=(d.coffee||[]).filter(x=>!a.ids.includes(x.id));
   else if(a.type==='food'){
    if(!a.priorFood)d.food=d.food.filter(x=>x.id!==a.id);
-   else {
+   else{
     const index=d.food.findIndex(x=>x.id===a.id);
     if(index>=0&&a.priorFood.id===a.id)d.food[index]=a.priorFood
    }
-  }
-  else if(a.type==='walk'||a.type==='workout')d.moves=d.moves.filter(v=>v.id!==a.id);
-  else if(a.after!=null){
-   let t=['dev','eng','math','chess','music'].includes(a.type)?d.study:d;
-   if(t===d.study){
-    const entry=d.lessons?.find(x=>x.id===a.id);
-    if(!entry)continue;
-    d.lessons=d.lessons.filter(x=>x!==entry);
-    const remaining=Math.max(0,Number(t[a.type]||0)-entry.amount);
-    if(!remaining&&a.prev==null)delete t[a.type];else t[a.type]=remaining
-   }else if(t[a.type]===a.after){if(a.prev==null)delete t[a.type];else t[a.type]=a.prev}
-  }else if(Object.hasOwn(kinds,a.type)||a.type==='craving'){
-   removeHabitEntry(d,a.id,true,a)
-  }else{
-   d.uses=(d.uses||[]).filter(v=>v.id!==a.id);
-   if(a.h){
-    let k=p.habits.find(h=>h.id===a.h)?.tag;
-    if(consumed(d,k))d.habits[a.h]='no';
-    else if(a.prev==null)delete d.habits[a.h];else d.habits[a.h]=a.prev
-   }
-  }
+  }else if(a.type==='walk'||a.type==='workout')d.moves=d.moves.filter(v=>v.id!==a.id);
+  else if(a.after!=null)hasLater=undoDailyTotal(a,d)||hasLater;
+  else if(Object.hasOwn(kinds,a.type)||a.type==='craving')removeHabitEntry(d,a.id,true,a);
+  else if(a.type.startsWith('clean'))previousValue(d.habits,a.h,a.prev);
+  m.changes=m.changes.filter(x=>x!==a)
  }
- m.changes=[];m.logged=revised.length?'Отменено частично · блюдо сохранено':'Отменено';done(m.logged)
+ m.changes=[];
+ m.logged=changed.length?'Отменено частично · поздние правки сохранены':revised.length?'Отменено частично · блюдо сохранено':
+  hasLater?'Отменено · оставлен более свежий итог':'Отменено';
+ done(m.logged)
 }
 function localEntry(text,items){
  let q=items.find(a=>a.type==='clarify'),r=applyEvents(items,date);
@@ -206,7 +294,7 @@ function coaching(){schedulePanel()}
 function brief(type){
  let d=day(today()),eng=d.study.eng||0,dev=d.study.dev||0,minutes=sum(d.moves,'minutes'),n=p.habits.filter(h=>d.habits[h.id]==='yes').length;
  let period=type===8?'утро':type===9?'день':'вечер';
- const next=nextTask(today()),studied=courseMins(d);
+ const next=nextPlanned(today()),studied=courseMins(d);
  const prompt=next?'В плане «'+taskTitle(next)+'» в '+next.time+'. Оставим как есть или изменим?':studied?'В журнале '+fmt(studied)+' мин учёбы. Как тебе сегодняшнее занятие?':'Какой предмет сегодня по настроению? Можем выбрать урок Duolingo или поработать над проектом.';
  let message=type===8?'Доброе утро! '+(next?prompt:'Сколько у тебя сегодня времени и сил? Подберём один небольшой шаг.'):type===9?prompt:`Давай подведём итоги. Учёба · ${courseMins(d)} мин, движение · ${minutes} мин. Чем ты сегодня доволен?`;
  if(type===9&&p.topic==='walk')message='Как насчёт перерыва на прогулку? Если уже гулял, сколько минут записать?';
@@ -214,7 +302,7 @@ function brief(type){
  return {message,summary:{period,topic:p.topic||'study',eng,dev,minutes,completed:n}}
 }
 function initiate(type,manual=false){
- if(!p||!isToday()||!$('shade').hidden||pending||draft||attachment||document.hidden)return;
+ if(!p||!isToday()||!$('shade').hidden||pending||document.hidden||tab==='chat'&&(draft||attachment||voicePending))return;
  let key=today()+'-'+type;
  p.initiated??={};
  if(!manual&&p.initiated[key])return;
@@ -258,8 +346,15 @@ function coachAct(act,id,n){
  case 'drinkAnswer':chooseDrink(id,n);break;
  case 'coaching':coaching();break;
  case 'coachOn':case 'coachOff':
+ if(act==='coachOn'){
+  const muted=coachOptions().filter(r=>inQuiet(r.time)).map(r=>remNames[r.type]+' в '+r.time);
+  if(muted.length&&!confirm('В тихие часы не придут вопросы «'+muted.join('», «')+'». Включить расписание? Время можно изменить отдельно.'))break
+ }
  p.dialogue=act==='coachOn';
- for(let r of p.reminders)if([4,8,9].includes(r.type)){r.on=p.dialogue;if(!r.days)r.days='1234567'}
+ for(let r of coachOptions()){
+  r.on=p.dialogue;if(r.on)delete r.unset;
+  if(!r.days)r.days='1234567'
+ }
  if(!p.dialogue)p.coachAI=false;
  save();coaching();if(p.dialogue&&!Ritm.allowed())Ritm.permit();break;
  case 'toggleGPT':

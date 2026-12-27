@@ -17,7 +17,7 @@ function eveningQuestion(s){
  return s===today()?'Что сегодня хочется запомнить?':'Что хочется запомнить об этом дне?'
 }
 function eveningStats(s){
- const d=getDay(s),tasks=calendarTasks(s);
+ const d=getDay(s),tasks=plannedTasks(s);
  const complete=tasks.filter(t=>t.state==='done').length;
  const practice=courseMins(d),motion=sum(d.moves||[],'minutes');
  const lines=[
@@ -30,7 +30,7 @@ function eveningStats(s){
 }
 function eveningChoices(s,tomorrow){
  if(s!==today())return [];
- const tasks=calendarTasks(s),next=calendarTasks(tomorrow);
+ const tasks=plannedTasks(s),next=plannedTasks(tomorrow);
  const options=tasks.filter(t=>t.state==='todo'&&t.id!==p.focus?.task&&t.id!==p.returnLesson?.id&&!projectById(t.projectId)?.done)
   .map(t=>({id:t.id,label:'Перенести · '+taskTitle(t),item:{...t}}));
  const last=tasks.slice().reverse().find(t=>t.kind==='duo'&&t.state==='done');
@@ -99,7 +99,7 @@ function eveningConflict(f,choice){
  if(!time||!wallExists(tomorrow,time))return 'Проверь время на завтра.';
  const start=timeInt(time),end=start+choice.item.mins;
  if(end>1440)return 'Дело выходит за полночь. Попробуй начать раньше.';
- const tasks=calendarTasks(tomorrow).filter(t=>t.state==='todo');
+ const tasks=plannedTasks(tomorrow).filter(t=>t.state==='todo');
  if(choice.fresh&&tasks.some(t=>t.kind==='duo'))return 'Завтра уже есть урок. Проверь план.';
  const busy=[...tasks.map(t=>[timeInt(t.time),timeInt(t.time)+t.mins]),...reservedVisits(tomorrow)];
  if(busy.some(([a,b])=>start<b&&a<end))return 'Это время занято. Выбери другое.';
@@ -133,12 +133,13 @@ function saveEveningReview(f,r){
  if(choice){
   const problem=eveningConflict(f,choice);
   if(problem)return toast(problem);
-  const t=choice.fresh?{...choice.item,id:uid(),state:'todo'}:findTask(choice.id);
+  let t=choice.fresh?{...choice.item,id:uid(),state:'todo'}:planItem(choice.id,v.day);
   if(!t||t.state!=='todo'||!choice.fresh&&(t.day!==v.day||t.id===p.focus?.task||t.id===p.returnLesson?.id))return toast('Дело изменилось. Проверь план.');
   if(choice.fresh){
    if(r.lessonSubject&&!Object.hasOwn(topicInfo,r.lessonSubject))return toast('Выбери предмет.');
    t.subject=r.lessonSubject||'';t.title=taskTitle(t);p.tasks.push(t)
   }
+  if(t.projected)t=materializeRepeat(t);
   Object.assign(t,{day:v.tomorrow,time:r.time,pin:false,remind:!!r.notify});
   delete t.snoozeAt
  }

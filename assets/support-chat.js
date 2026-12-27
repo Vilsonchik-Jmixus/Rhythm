@@ -32,6 +32,7 @@ function showSupport(signal){
     <h3>Можно просто сделать паузу.</h3></div>${reef('listen','small-pet')}</div>
    ${btn('quietSupport',ic('pause')+' Побыть с Рифом · 1 мин','action full')}
    ${note('Без оценок и записей в дневнике.')}
+   ${kind?personalStepReminder(kind):''}
    ${option}
    ${note('Пауза и оценки не попадут в переписку и не уйдут модели.')}
    ${btn('hide','Вернуться в чат','ghost full')}
@@ -55,6 +56,9 @@ function supportFromChat(text){
 }
 function supportChatClick(act,id){
  switch(act){
+ case 'personalStep':editPersonalStep(id);break;
+ case 'erasePersonalStep':savePersonalStep(null,true);break;
+ case 'revealPersonalStep':togglePersonalStep();break;
  case 'pauseSupport':
   if(!supportFromChat(draft.trim()))showSupport('choose');
   break;

@@ -59,9 +59,10 @@ node tests/run.cjs
 | `assets/index.html`, `assets/boot.js` | Порядок загрузки, миграция данных и запуск |
 | `assets/rhythm.js`, `assets/rhythm.css` | Навигация, визуальная система и реакции Рифа |
 | `assets/tour.js`, `assets/availability.js`, `assets/planner.js`, `assets/plan-chat.js` | Экскурсия, знакомство, свободные окна и план |
-| `assets/study.js`, `assets/projects.js`, `assets/lesson-chat.js` | Учёба и шаги по проектам |
+| `assets/reminder-text.js`, `assets/reminder-tools.js` | Распознавание времени, повторы по дням недели и обработка уведомлений |
+| `assets/study.js`, `assets/projects.js`, `assets/lesson-chat.js`, `assets/goal-archive.js` | Учёба, шаги по проектам и архив целей |
 | `assets/transfer.js`, `assets/pause.js`, `assets/support-chat.js` | Восстановление профиля и поддержка при тяге |
 | `assets/daybook.js`, `assets/insights.js`, `assets/evening.js` | Трекеры, заметки и недельный обзор |
-| `assets/kitchen.js`, `assets/servings.js`, `assets/revise-menu.js`, `assets/meals.css` | Порции и состав блюд, меню и стоимость покупок |
+| `assets/kitchen.js`, `assets/pantry.js`, `assets/servings.js`, `assets/revise-menu.js`, `assets/meals.css` | Порции и состав блюд, меню и стоимость покупок |
 | `assets/session-days.js` | Смена дат, черновики при переходах и открытие уведомлений |
 | `assets/chat.js`, `assets/reef-chat.js`, `assets/local-coach.js`, `assets/reading.js`, `assets/connections.js` | Локальные команды, предпросмотр записей, модели |

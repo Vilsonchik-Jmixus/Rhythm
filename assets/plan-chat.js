@@ -60,7 +60,7 @@ function dayRequestOptions(w){
 function acceptDayRequest(w){
  if(!w.fromChat)return;
  if(w.sleep&&w.day===today()&&document.querySelector('[name="recordSleep"]')?.checked&&sleepOf(getDay(w.day))==null){
-  const d=day(w.day);d.sleep=w.sleep;d.sleepTime=secondsNow()
+  const d=day(w.day);supersedeChat(w.day,'sleep');d.sleep=w.sleep;d.sleepTime=secondsNow()
  }
  if(draft.trim()===w.source){draft='';transcript=false}
 }

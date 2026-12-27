@@ -29,3 +29,10 @@
 #consumeForm .twin{align-items:end}
 .habit-week .stats{grid-template-columns:minmax(0,1fr) minmax(0,.7fr) minmax(0,1.35fr)}
 .habit-week .stats b{overflow-wrap:anywhere}
+[data-act^="personalStep:"]{min-height:48px}
+#personalStepEdit label{margin-top:16px}
+#personalStepEdit textarea{resize:vertical;min-height:96px;line-height:1.45}
+.step-reminder{margin-top:14px;border:1px solid #285054;border-radius:20px;background:#102527}
+.step-reminder button{width:100%;min-height:48px;color:var(--aqua);background:transparent}
+.step-reminder button svg{flex:none;width:19px;height:19px}
+.step-reminder p{margin:0;padding:0 16px 16px;font-weight:550;line-height:1.45;text-align:center;overflow-wrap:anywhere}

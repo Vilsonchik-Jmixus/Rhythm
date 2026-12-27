@@ -38,6 +38,9 @@ node tests/everyday.cjs
 node tests/tour.cjs
 node tests/kitchen.cjs
 node tests/daymenu.cjs
+node tests/servings.cjs
+node tests/revise-menu.cjs
+node tests/date-change.cjs
 node tests/activities.cjs
 node tests/transfer.cjs
 node tests/pause.cjs
@@ -70,5 +73,6 @@ node tests/layout.cjs
 | `assets/study.js`, `assets/projects.js` | Учёба и шаги по проектам |
 | `assets/transfer.js`, `assets/pause.js` | Восстановление профиля и поддержка при тяге |
 | `assets/daybook.js`, `assets/insights.js` | Трекеры, заметки и недельный обзор |
-| `assets/kitchen.js`, `assets/meals.css` | Пересчёт порций, меню и стоимость покупок |
+| `assets/kitchen.js`, `assets/servings.js`, `assets/revise-menu.js`, `assets/meals.css` | Порции и состав блюд, меню и стоимость покупок |
+| `assets/session-days.js` | Смена дат, черновики при переходах и открытие уведомлений |
 | `assets/chat.js`, `assets/reef-chat.js`, `assets/local-coach.js`, `assets/reading.js`, `assets/connections.js` | Локальные команды, предпросмотр записей, модели |

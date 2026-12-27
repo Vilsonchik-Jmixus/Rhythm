@@ -84,9 +84,11 @@ function readPlanText(phrase,w){
  return result
 }
 function reservedVisits(day){
- return p.visits.filter(v=>!v.done&&v.when?.slice(0,10)===day).map(v=>{
-  const start=timeInt(v.when.slice(11));
-  return [start,Math.min(1440,start+Math.max(1,Number(v.mins)||30))]
+ const yesterday=shift(day,-1);
+ return p.visits.filter(v=>!v.done&&[day,yesterday].includes(v.when?.slice(0,10))).flatMap(v=>{
+  const start=timeInt(v.when.slice(11))-(v.when.slice(0,10)===day?0:1440);
+  const end=start+Math.max(1,Number(v.mins)||30);
+  return end>0?[[Math.max(0,start),Math.min(1440,end)]]:[]
  })
 }
 function planBlocks(w){
@@ -95,6 +97,8 @@ function planBlocks(w){
 }
 function planBudget(w){return w.rest?0:Math.min(w.minutes,w.energy===0?10:480)}
 function slotError(w){
+ if(w.day<today())return 'Начался новый день. Проверь дату и время.';
+ if(!wallExists(w.day,w.time)||w.split&&!wallExists(w.day,w.secondTime))return 'Этого времени нет на часах из-за перевода стрелок.';
  const blocks=planBlocks(w);
  if(!blocks.every(b=>Number.isFinite(b.at)&&b.budget>0))return 'Проверь время и длительность';
  if(blocks.length>1&&blocks[1].at<blocks[0].at+blocks[0].budget)return 'Второе окно должно начинаться после первого';

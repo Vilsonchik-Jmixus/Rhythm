@@ -126,6 +126,7 @@ function renderScreen(){
  const body=pages[tab]||todayPage;
  $('page').innerHTML=(['goals','health','sport','study','diary'].includes(tab)?dateSelector():'')+body();
  if($('draft'))$('draft').value=draft;
+ mountDayForms();
  chatLayout();paintVoice();tick();
  if(reactionUntil>Date.now())setTimeout(calmReef,3100)
 }
@@ -151,6 +152,7 @@ function hubPage(){
 function rhythmGo(t){
  stopReading();
  if(!Object.hasOwn(tabs,t))return;
+ if(t!==tab)protectChatDay();
  if(voicePending?.active){Ritm.discardVoice();voiceCancelled()}
  if(Object.hasOwn(baseTabs,t)){
   navigation=[];parentTab=t
@@ -163,6 +165,10 @@ function rhythmGo(t){
   navigation=navigation.slice(-10)
  }
  if(t==='today')date=today();
+ if(t==='chat'&&hiddenChatDay){
+  if((draft||attachment)&&hiddenChatDay!==date){date=hiddenChatDay;toast('Вернул черновик за '+stamp(date))}
+  hiddenChatDay=''
+ }
  hide();tab=t;
  if(t==='chat')p.unreadCoach=false;
  render();window.scrollTo(0,0);
@@ -177,6 +183,7 @@ function rhythmBack(){
  if(planner&&planner.step>0)return wizardBack();
  if(planner&&p?.ready3){planner=null;render();return}
  if(p&&!needsSetup()&&tab!=='today'){
+  protectChatDay();
   const last=navigation.pop();
   if(last){
    tab=last.tab;date=tab==='today'?today():last.date;journalFilter=last.filter;

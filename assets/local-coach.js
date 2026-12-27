@@ -64,9 +64,14 @@ function dailyAnswer({day:s,type}){
  const d=getDay(s);
  if(type==='tasks'){
   const all=calendarTasks(s),left=all.filter(t=>t.state==='todo'),done=all.filter(t=>t.state==='done');
-  const tasks=left.map(t=>t.time+'　'+taskTitle(t)+' · '+t.mins+' мин');
-  if(!all.length)return header+(p.dayPlans[s]?.rest?'День без новых дел.':'Пока нет дел. Можно выбрать одно на пять минут.');
-  return header+'Готово '+done.length+' из '+all.length+'.'+(tasks.length?'\n'+tasks.slice(0,4).join('\n')+(tasks.length>4?'\nОстальные дела — в плане.':''):' Больше ничего в плане нет.')
+  const tasks=[
+   ...left.map(t=>t.time+'　'+taskTitle(t)+' · '+t.mins+' мин'),
+   ...p.visits.filter(v=>!v.done&&v.when?.slice(0,10)===s).map(v=>v.when.slice(11,16)+'　Визит'),
+   ...p.notes.filter(n=>n.reminder?.slice(0,10)===s).map(n=>n.reminder.slice(11,16)+'　Напоминание о заметке')
+  ].sort();
+  if(!all.length&&!tasks.length)return header+(p.dayPlans[s]?.rest?'День без новых дел.':'Пока нет дел. Можно выбрать одно на пять минут.');
+  const result=all.length?'Готово '+done.length+' из '+all.length+'.':'';
+  return header+result+(tasks.length?(result?'\n':'')+tasks.slice(0,5).join('\n')+(tasks.length>5?'\nОстальные дела — в плане.':''):' Больше ничего в плане нет.')
  }
  if(type==='water')return header+(d.water==null?'По воде записей пока нет.':'Записано воды · '+fmt(d.water)+' мл.')
  if(type==='study'){

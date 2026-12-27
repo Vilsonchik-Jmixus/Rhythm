@@ -151,6 +151,7 @@ function saveNote(r){
  if(!r.text.trim())return toast('Добавь текст заметки');
  const n=p.notes.find(x=>x.id===r.noteId);
  if(r.reminder&&r.reminder!==n?.reminder){
+  if(!wallExists(r.reminder.slice(0,10),r.reminder.slice(11,16)))return toast('Из-за перевода часов выбери другое время.');
   if(+new Date(r.reminder)<=Date.now())return toast('Время напоминания уже прошло');
   if(inQuiet(r.reminder.slice(11)))return toast('Напоминание попадает в тихие часы');
  }
@@ -257,7 +258,7 @@ function rhythmSubmit(f,r,fd){
  if(wizardSubmit(f.id,r))return true;
  switch(f.id){
  case 'taskEdit':submitTask(f,r);break;
- case 'finishTask':finishTask(findTask(f.taskId),+r.mins||0,r.detail,r.completedSubject,!!r.trackHabit);break;
+ case 'finishTask':finishTask(findTask(f.taskId),+r.mins||0,r.detail,r.completedSubject,!!r.trackHabit,f.recordDay);break;
  case 'trackers':p.trackers=Object.keys(r).filter(k=>Object.hasOwn(trackers,k));done('Главная обновлена');break;
  case 'noteEdit':saveNote(r);break;
  case 'sleepEdit':{

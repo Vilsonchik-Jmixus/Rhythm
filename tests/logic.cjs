@@ -7,7 +7,13 @@ const assert=require('node:assert/strict')
 const files=path.resolve(__dirname,'../assets')
 const html=fs.readFileSync(path.join(files,'index.html'),'utf8')
 const scripts=Array.from(html.matchAll(/script src="([^"]+)"/g),x=>x[1])
+// A deterministic morning makes explicit time checks work at any host hour.
+class TestDate extends Date{
+ constructor(...args){if(args.length)super(...args);else super(TestDate.now())}
+ static now(){return new Date('2026-04-14T09:10:00').getTime()}
+}
 const context=vm.createContext({
+ Date:TestDate,
  console,assert,location:{hash:''},document:{addEventListener(){},hidden:false,getElementById(){return null}},
  setInterval(){},addEventListener(){},Ritm:{load:()=>'',connected:()=>false,plan:s=>context.reminders=JSON.parse(s)}
 })
@@ -72,7 +78,7 @@ eq('Boolean(foodMath({basis:"1",k:-2}).error)',true)
 run('const basket=exampleBasket()')
 eq('shopping(basket).checkout',449.05)
 eq('shopping(basket).portion',348.32)
-eq('roundFood(sum(basket.dishes.map(r=>recipeTotals(basket,r)),"m0"))',115.6)
+eq('roundFood(sum(basket.dishes.map(r=>recipeTotals(basket,r)),"m0"))',115.5)
 eq('shopping(basket).products[2].left',294)
 eq('shopping(basket,3).products[2].packs',1)
 eq('shopping(basket,3).products[2].left',42)

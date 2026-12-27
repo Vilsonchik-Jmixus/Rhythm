@@ -81,8 +81,10 @@ public class Main extends Activity {
  void showNotice(){
   if(!ready||!unlocked)return;
   int id=getIntent().getIntExtra("notice",-1);
+  String ref=getIntent().getStringExtra("noticeRef");
   getIntent().removeExtra("notice");
-  if(id>=0&&id<TITLES.length)emit("openNotice",""+id,"");
+  getIntent().removeExtra("noticeRef");
+  if(id>=0&&id<TITLES.length)emit("openNotice",""+id,noticeRef(ref));
  }
  AlertDialog keyDialog,confirmation;
  Button lock;
@@ -221,7 +223,7 @@ public class Main extends Activity {
    file("api"+id).delete();
    photos.removeAll(kept);
    for(String photo:photos)file("snap"+photo).delete();
-   plan("[]");clearNotices();
+   clearNotices();
    return true;
   }catch(Exception e){return false;}
  }
@@ -446,28 +448,44 @@ public class Main extends Activity {
   });
  }
  @JavascriptInterface public void plan(String json){
-  if(json.equals(prefs(this).getString("items","")))return;
-  prefs(this).edit().putString("items",json).apply();
-  schedule(this,false);
+  replaceSchedule(this,json,true);
  }
- static void notifyNow(Context c,int id){
+ static synchronized void replaceSchedule(Context c,String json,boolean handleDue){
+  SharedPreferences sp=prefs(c);
+  if(json.equals(sp.getString("items","")))return;
+  // Refreshes can run between the requested time and Android's inexact delivery.
+  long due=sp.getLong("due",0);
+  if(handleDue&&due>0&&due<=System.currentTimeMillis())schedule(c,true);
+  sp.edit().putString("items",json).apply();
+  schedule(c,false);
+ }
+ static String noticeRef(String ref){
+  return ref!=null&&ref.matches("[a-z0-9]{5,40}")?ref:"";
+ }
+ static void notifyNow(Context c,int id,String ref){
   NotificationManager n=c.getSystemService(NotificationManager.class);
   n.createNotificationChannel(new NotificationChannel("daily","Ритм дня",NotificationManager.IMPORTANCE_DEFAULT));
   if(!n.areNotificationsEnabled())return;
   int icon=c.getResources().getIdentifier("icon","drawable",c.getPackageName());
-  PendingIntent open=PendingIntent.getActivity(c,id,new Intent(c,Main.class).putExtra("notice",id),
+  // Distinct intents keep two notes or lessons of the same kind independently tappable.
+  Intent intent=new Intent(c,Main.class).putExtra("notice",id).putExtra("noticeRef",ref);
+  if(!ref.isEmpty())intent.setAction(c.getPackageName()+".NOTICE."+ref);
+  PendingIntent open=PendingIntent.getActivity(c,id,intent,
    PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   try{
-   n.notify(id,new Notification.Builder(c,"daily").setSmallIcon(icon)
+   n.notify(ref.isEmpty()?null:ref,id,new Notification.Builder(c,"daily").setSmallIcon(icon)
     .setVisibility(Notification.VISIBILITY_PRIVATE).setContentTitle("Риф  ·  Rhythm").setContentText(TITLES[id])
     .setTimeoutAfter(3*60*60*1000L).setAutoCancel(true).setContentIntent(open).build());
   }catch(SecurityException ignored){}
  }
  @JavascriptInterface public void clearNotices(){
-  if(unlocked)getSystemService(NotificationManager.class).cancelAll();
+  if(unlocked){
+   replaceSchedule(this,"[]",false);
+   getSystemService(NotificationManager.class).cancelAll();
+  }
  }
  @JavascriptInterface public void sampleNotice(){
-  if(unlocked&&allowed())notifyNow(this,17);
+  if(unlocked&&allowed())notifyNow(this,17,"");
  }
  static synchronized void schedule(Context c,boolean show){
   AlarmManager am=c.getSystemService(AlarmManager.class);
@@ -477,7 +495,7 @@ public class Main extends Activity {
   long now=System.currentTimeMillis(),next=Long.MAX_VALUE;
   long due=sp.getLong("due",0);
   long floor=show&&due>0&&due<=now?Math.max(now-3600000,due-1):now;
-  int fire=0;
+  java.util.Map<String,Integer> fire=new java.util.LinkedHashMap<>();
   ZoneId zone=ZoneId.systemDefault();
   try{
    JSONArray list=new JSONArray(sp.getString("items","[]"));
@@ -490,14 +508,20 @@ public class Main extends Activity {
     long at=item.optLong("at",0);
     String date=item.optString("date"),time=item.optString("time"),days=item.optString("days"),skip=item.optString("skip");
     if(!time.isEmpty()) at=NoticeTime.next(floor,zone,date,time,days,skip);
-    if(at>floor&&at<=now&&!NoticeTime.quiet(now,zone,item.optString("quietStart"),item.optString("quietEnd")))fire|=1<<type;
+    if(at>floor&&at<=now&&!NoticeTime.quiet(now,zone,item.optString("quietStart"),item.optString("quietEnd"))){
+     String ref=noticeRef(item.optString("ref",""));
+     fire.put(type+":"+ref,type);
+    }
     if(at<=now&&!time.isEmpty()&&date.isEmpty()) at=NoticeTime.next(now,zone,date,time,days,skip);
     if(at>now&&at<next)next=at;
    }
   }catch(Exception ignored){}
   sp.edit().putLong("due",next).apply();
   if(next!=Long.MAX_VALUE)am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);
-  for(int id=0;id<TITLES.length;id++)if((fire&(1<<id))!=0)notifyNow(c,id);
+  for(java.util.Map.Entry<String,Integer> entry:fire.entrySet()){
+   String key=entry.getKey();
+   notifyNow(c,entry.getValue(),key.substring(key.indexOf(':')+1));
+  }
  }
 
   @JavascriptInterface public void demo(){runOnUiThread(()->startActivity(new Intent(this,Demo.class)));}

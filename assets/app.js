@@ -65,7 +65,7 @@ function dismissSheet(){
  if(safeToClose())hide()
 }
 function hide(){
- $('shell').inert=false;delete $('sheet').dataset.fromChat;delete $('sheet').contextData;
+ $('shell').inert=false;delete $('sheet').dataset.fromChat;delete $('sheet').contextData;delete $('sheet').servingRequest;
  $('shade').hidden=true;$('sheet').innerHTML='';document.body.style.overflow='';
  if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});
  focusReturn=null
@@ -77,7 +77,7 @@ function sheet(title,html){
  $('sheet').innerHTML=`<div class="split"><h2 id="sheetTitle" tabindex="-1">${title}</h2>${icon('hide','x','Закрыть')}</div>${html}`;
  $('shade').hidden=false;document.body.style.overflow='hidden';$('sheet').scrollTop=0;
  for(const form of $('sheet').querySelectorAll('form')){
-  if(['noteEdit','solution','moodForm','myProject','remember','food','taskEdit','appointment','consumeForm','goal','survey','analysis','finishTask'].includes(form.id))form.initial=draftSignature(form)
+  if(['profileEdit','noteEdit','solution','moodForm','myProject','remember','food','taskEdit','appointment','consumeForm','goal','survey','analysis','finishTask'].includes(form.id))form.initial=draftSignature(form)
  }
  $('sheetTitle').focus({preventScroll:true})
 }
@@ -88,7 +88,7 @@ function plan(){
   for(let r of p.reminders)if(r.on&&!inQuiet(r.time))list.push({type:r.type,time:r.time,days:r.days,skip:r.type===19?scheduledLessonDays():r.type===9&&skipNoon()?today():''});
   for(let v of p.visits)if(!v.done&&!v.muted){
    const when=new Date(+new Date(v.when)-v.lead*60000);
-   if(Number.isFinite(+when)&&+when>Date.now()&&!inQuiet(when.toTimeString().slice(0,5)))list.push({type:5,date:iso(when),time:when.toTimeString().slice(0,5)})
+   if(Number.isFinite(+when)&&+when>Date.now()&&!inQuiet(when.toTimeString().slice(0,5)))list.push({type:5,ref:v.id,date:iso(when),time:when.toTimeString().slice(0,5)})
   }
   if(p.focus&&p.focus.paused==null)list.push({type:6,at:p.focus.end});
   planReminders(list);
@@ -264,7 +264,7 @@ function settings(){
     note('Все профили доступны после разблокировки Android. Дневник и ключи зашифрованы. При удалении приложения данные исчезнут. Ключи в копию не входят.')+
     btn('backup','Создать копию','full outline')+btn('recover','Восстановить в новый профиль','full')+
     (Ritm.removeProfile?btn('removeLocal','Удалить этот профиль','ghost danger full'):'')+'</details>'+
-  miniTitle('Обновления')+note('Rhythm 3.0.0 · Перед установкой проверяются подпись, пакет и версия.')+
+  miniTitle('Обновления')+note('Rhythm 3.1.0 · Перед установкой проверяются подпись, пакет и версия.')+
   btn('update','Проверить обновления','full action')+'<div role="status" id="updateInfo"></div>'+btn('repo',esc(db.repo),'full ghost')+
   btn('showTour','Где какие кнопки?','outline full')+btn('guide:0','Как пользоваться Rhythm','full')+note('Напоминания включены для открытого профиля. Автоматической синхронизации с другими устройствами нет.'))
 }
@@ -283,12 +283,12 @@ function prepare(){
  if(pending)return toast('Дождись ответа');
  if(!Ritm.connected(p.id))return aiSettings();
  if(/(?:gk|sk)-[A-Za-z0-9_-]{12,}/.test(draft))return toast("Введи ключ только в профиле");if(!draft.trim()&&!attachment)return toast('Добавь текст, фото или PDF');
- let d=day(),summary={память:p.memory,дата:date,цель_ккал:p.target||null,цель_БЖУ:p.macros||null,еда:d.food,активность:d.moves,шаги:d.steps,
+ let d=day(),summary={память:p.memory,дата:date,цель_ккал:p.target||null,цель_БЖУ:p.macros||null,еда:d.food.map(({title,meal,grams,k,m0,m1,m2})=>({title,meal,grams,k,m0,m1,m2})),активность:d.moves,шаги:d.steps,
  занятия:Object.entries(studyTitles()).filter(([id])=>d.study[id]!=null||p.studies.some(h=>h.id===id)).map(([id,title])=>[title,d.study[id]||0,p.studies.find(h=>h.id===id)?.goal||null])};
  if(p.hideNutrition){delete summary.цель_ккал;delete summary.цель_БЖУ;summary.еда=d.food.map(({title,meal})=>({title,meal}))}
  let healthData=healthContext();
  if(/профил/i.test(draft)){let {weight,height,age,...preferences}=currentProfile();summary.профиль=preferences}
- let history=p.messages.filter(m=>m.date<=date&&!m.private&&!!m.medical===medical).slice(-6).map(m=>({role:m.mine?'user':'assistant',content:m.text}));
+ let history=p.messages.filter(m=>m.date<=date&&m.text&&!m.private&&!!m.medical===medical).slice(-6).map(m=>({role:m.mine?'user':'assistant',content:m.text}));
  if(lite()){
  summary={дата:date,занятия:summary.занятия,движение_мин:sum(d.moves,'minutes'),ккал:p.hideNutrition||!d.food.some(f=>f.k!=null)?undefined:total(),цель:summary.цель_ккал,память:(p.memory||'').slice(0,300)};
  history=history.slice(-2).map(m=>({...m,content:m.content.slice(-400)}))
@@ -324,7 +324,7 @@ function send(){
   request.text={format:{type:'json_schema',name:'menu',strict:true,schema:menuSchema}};
   request.max_output_tokens=5500
  }
- let token=uid();pending={token,menu,coach:coachDraft,plain:!menu&&lite(),date,source:provider(),medical:medical||includeHealth,allowLog:!includeHealth&&!!$('aiLog')?.checked,text:text+(attachment?' [вложение]':''),original:draft};
+ let token=uid();pending={token,menu,referenceDay:today(),coach:coachDraft,plain:!menu&&lite(),date,source:provider(),medical:medical||includeHealth,allowLog:!includeHealth&&!!$('aiLog')?.checked,text:text+(attachment?' [вложение]':''),original:draft};
  hide();coachDraft=false;apiAsk(p.id,token,request);draft='';attachment='';medical=false;render();jump()
 }
 window.picked=(token,v)=>{if(token===photoToken)return receivePhoto(token,v);if(token!==selection||!p)return;selection='';if(!v)return toast('Выбери фото или PDF до 6 МБ');attachment=v;render();jump()};
@@ -342,7 +342,7 @@ window.answer=(token,val)=>{if(autoResponse(token,val))return;
  const basket=q.menu?parseMenuCandidate(r):null;
  if(q.menu&&!basket&&r.products?.length)r.reply+='\nПроверь данные. Не удалось собрать корзину из ответа.';
  if(food)food={title:String(food.title).slice(0,100),k:food.k,m0:food.m0,m1:food.m1,m2:food.m2,origin:'Приблизительная оценка ИИ'};
- p.messages.push({mine:true,text:q.text,date:q.date,medical:q.medical},{id:uid(),text:r.reply,source:q.source,profile:Object.keys(profile).length?profile:null,suggestions:items,basket,food,labs:Array.isArray(r.labs)?r.labs.filter(l=>l&&typeof l.name==='string').slice(0,24).map(l=>Object.fromEntries(['name','value','unit','ref'].map(k=>[k,String(l[k]||'').slice(0,120)]))):[],date:q.date,medical:q.medical});
+ p.messages.push({mine:true,text:q.text,date:q.date,medical:q.medical},{id:uid(),text:r.reply,source:q.source,referenceDay:q.referenceDay,profile:Object.keys(profile).length?profile:null,suggestions:items,basket,food,labs:Array.isArray(r.labs)?r.labs.filter(l=>l&&typeof l.name==='string').slice(0,24).map(l=>Object.fromEntries(['name','value','unit','ref'].map(k=>[k,String(l[k]||'').slice(0,120)]))):[],date:q.date,medical:q.medical});
  pending=null;save();render();if(p.autoBalance)refreshBalance(true);if(tab==='chat'&&q.date===date)jump();else toast('Ответ в чате за '+stamp(q.date))
  }catch(e){window.failure(token,'Ошибка формата ответа. Попробуй ещё раз.')}
 };
@@ -430,7 +430,7 @@ document.addEventListener('click',e=>{
 
 document.addEventListener('submit',e=>{
  e.preventDefault();let f=e.target,fd=new FormData(f),r=Object.fromEntries(fd);
- if([...f.querySelectorAll('input[required]')].some(el=>!el.value.trim()))return toast('Заполни обязательные поля');
+ if([...f.querySelectorAll('input[required]:enabled')].some(el=>!el.value.trim()))return toast('Заполни обязательные поля');
  if(f.id==='login'){
  let name=r.name.trim(),u=db.users.find(u=>u.name.toLowerCase()===name.toLowerCase());
  if(!u){u=fresh(name);db.users.push(u)}
@@ -474,6 +474,8 @@ document.addEventListener('submit',e=>{
  case 'focus':p.focus={id:r.topic,date,start:Date.now(),duration:+r.duration,end:Date.now()+60000*r.duration};if(!Ritm.allowed())Ritm.permit();break;
  case 'health':Object.assign(d,r);break;
  case 'appointment':{
+ if(!wallExists(r.when.slice(0,10),r.when.slice(11,16)))return toast('Из-за перевода часов выбери другое время.');
+ if(r.done&&+new Date(r.when)>Date.now())return toast('Визит ещё впереди. Сними отметку о завершении или измени дату.');
  let v={...r,id:editId||uid(),lead:+r.lead,mins:+r.mins,done:!!r.done,muted:!r.notice};delete v.notice;
  p.visits=p.visits.filter(v=>v.id!==editId);p.visits.push(v);
  if(!v.done&&!v.muted){
@@ -499,12 +501,18 @@ document.addEventListener('submit',e=>{
    if(save())alerts();return}
  default:return extraForm(f.id,r)
  }
+ if(f.sessionKey)volatileForms.delete(f.sessionKey);
  if($('sheet').dataset.fromChat){draft='';p.messages.push({date,text:({appointment:'Визит сохранён',analysis:'Результат сохранён',alarmForm:'Напоминание сохранено'})[f.id],medical:f.id!=='alarmForm'})}done(msg);f.reset()
 });
-window.openNotice=(id)=>{
- if(!p||needsSetup()||planner||draft||pending||attachment||voicePending||!$('writeProblem').hidden||!$('shade').hidden)return;
- if(tour)endTour();
- date=today();if(handleNotice(+id))return;
+window.openNotice=(id,ref='')=>queueDailyNotice(id,ref);
+function showDailyNotice(id,ref){
+ prevToday=date=today();
+ if(handleNotice(+id,ref))return;
+ if(id==='5'&&ref){
+  const v=p.visits.find(x=>x.id===ref&&!x.done);
+  if(v)date=v.when.slice(0,10);
+  go('health');if(v)visit(v.id);return
+ }
  if(id==='6'&&p.focus){go('today');focusPanel();return}
  if(['8','9','4'].includes(id)&&p.dialogue){go('chat');checkCoach();jump()}
  else if(['8','9'].includes(id))go('chat');
@@ -516,8 +524,7 @@ window.openNotice=(id)=>{
 window.back=()=>rhythmBack();
 setInterval(()=>{
  tick();
- if(!planner&&!tour&&today()!==prevToday&&$('shade').hidden&&!draft&&!pending&&!attachment&&!voicePending&&!p?.returnLesson&&$('writeProblem').hidden&&!document.activeElement?.matches('input,textarea,select')){
- if(date===prevToday){date=today();render()}prevToday=today();plan()
- }
+ if(today()!==prevToday)rolloverDay();
+ if(lessonOnReturn||waitingNotices.length)resumeNotices()
 },1000);
 window.addEventListener('focus',()=>{if($('quiet'))alerts()});

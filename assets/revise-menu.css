@@ -1,0 +1,16 @@
+#reviseMenuForm .task-brief{margin-bottom:8px}
+#reviseMenuForm .revision-stock{display:flex;align-items:end;gap:12px}
+#reviseMenuForm .revision-stock label{flex:1;min-width:0}
+#reviseMenuForm input[name=eggs]{margin-bottom:0}
+#reviseMenuForm .revision-stock .text-button{min-height:48px}
+#reviseMenuForm .revision-stock .text-button:disabled{opacity:1;color:var(--dim)}
+#reviseMenuForm .revision-total{background:#1b212c;border-radius:20px;padding:14px 16px;margin-top:12px;line-height:1.4}
+#reviseMenuForm .revision-total>div{font-size:18px;font-weight:600;margin-top:6px;overflow-wrap:anywhere}
+#reviseMenuForm .revision-total strong{color:var(--aqua)}
+#reviseMenuForm .revision-total p{margin-bottom:0}
+#reviseMenuForm .revision-row{gap:10px;font-size:14px;margin:9px 0}
+#reviseMenuForm .revision-row span{min-width:0;overflow-wrap:anywhere}
+#reviseMenuForm .revision-row b{flex:none}
+#reviseMenuForm details summary{color:var(--aqua);padding:13px 0;font-size:14px}
+#reviseMenuForm p{font-size:14px;overflow-wrap:anywhere}
+#reviseMenuForm .action:disabled{opacity:.5}

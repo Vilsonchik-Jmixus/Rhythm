@@ -68,7 +68,7 @@ async function exercise(browser,width){
   assert.deepEqual(await run(()=>{
    const m=exampleBasket(),total=shopping(m),food=foodTotals(m.dishes.map(d=>recipeTotals(m,d)))
    return [total.checkout,total.portion,food.m0,shopping(m,3).products[2].left,shopping(duplicateMenu(m,true)).products[2].packs]
-  }),[449.05,348.32,115.6,42,0])
+  }),[449.05,348.32,115.452,42,0])
   assert.deepEqual(await run(()=>{
    const m={people:3,items:[{id:'xx',pack:1.1,home:0,price:2.55}],dishes:[{parts:[{item:'xx',amount:1.1}]}]}
    const t=shopping(m)

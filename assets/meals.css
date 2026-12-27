@@ -126,3 +126,31 @@
 #bulkPreview .item{gap:9px;font-size:14px}#bulkPreview .item .muted{font-size:12px}
 #bulkPreview .item .flex{overflow-wrap:anywhere}
 @media(max-width:355px){#bulkPreview .badge{display:none}}
+
+/* Portions of a recipe are calculated from original labels and final yield. */
+.serve-modes{padding:0;border:0;margin:4px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;min-width:0}
+.serve-modes legend{font-weight:550;font-size:15px;margin-bottom:8px}
+.serve-modes label{margin:0;display:block;position:relative}
+.serve-modes input{position:absolute;width:1px;height:1px;min-height:1px;opacity:0}
+.serve-modes span{display:flex;align-items:center;justify-content:center;text-align:center;padding:5px 3px;min-height:46px;font-size:13px;font-weight:550;color:var(--cream);background:#222a38;border-radius:14px}
+.serve-modes input:checked+span{background:var(--aqua);color:#082024}
+.serve-modes input:focus-visible+span{outline:2px solid white;outline-offset:3px}
+#batchList>summary{color:var(--aqua);padding:11px 0;font-weight:550}
+#batchList>label{margin-top:12px}
+#parts{display:grid;gap:7px;margin:12px 0}
+.batch-item{border-radius:16px;background:#1a202b;padding:0 12px}
+.batch-item summary{display:flex;align-items:center;gap:9px;min-height:48px;line-height:1.35;font-size:14px}
+.batch-item summary:before{content:'+';color:var(--aqua);font-size:20px;align-self:center}
+.batch-item[open] summary:before{content:'−'}
+.batch-item summary span{flex:1;min-width:0;overflow-wrap:anywhere}
+.batch-item summary b{color:var(--aqua);font-weight:500;white-space:nowrap}
+.batch-item label{display:block;margin:4px 0}
+.batch-item .food-nutrients{margin:0}
+.batch-item .batch-drop{display:block;color:#ffaba3}
+@media(max-width:385px){.serve-modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#wholeLabel summary{display:flex;align-items:center;color:var(--aqua);min-height:44px}
+#wholeLabel summary:before{content:'+';font-size:20px;margin-right:8px}
+#wholeLabel[open] summary:before{content:'−'}
+#wholeLabel .food-nutrients{margin:8px 0}
+.inline-draft{display:block;color:#ffcd9d;font-size:13px;text-align:center;padding:3px 4px}

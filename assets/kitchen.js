@@ -5,11 +5,13 @@ const roundFood=n=>Math.round((n+Number.EPSILON)*10)/10;
 const nutrients=['k','m0','m1','m2'];
 const macroNames=['Белки','Жиры','Углеводы'];
 const meals=['Завтрак','Обед','Ужин','Перекус'];
-const mealNow=()=>{const h=new Date().getHours();return meals[h<6?3:h<12?0:h<17?1:h<22?2:3]};
+const mealNow=(time='')=>{const h=time?+time.slice(0,2):new Date().getHours();return meals[h<6?3:h<12?0:h<17?1:h<22?2:3]};
 const macroEnergy=(b,f,c)=>4*b+9*f+4*c;
 const macroLine=f=>['Б','Ж','У'].map((l,i)=>l+' '+(f['m'+i]==null?'—':fmt(+f['m'+i]))).join('  ·  ');
 const foodUnits=f=>['Б','Ж','У'].map((l,i)=>l+' '+(f['m'+i]==null?'—':fmt(+f['m'+i])+' г')).join(' · ');
-const foodTotals=list=>Object.fromEntries(nutrients.map(k=>[k,list.length&&list.every(v=>Number.isFinite(v[k]))?roundFood(sum(list,k)):null]));
+// Remove floating-point noise while keeping the unrounded label and the whole serving.
+const foodValue=n=>Number(n.toPrecision(14));
+const foodTotals=list=>Object.fromEntries(nutrients.map(k=>[k,list.length&&list.every(v=>Number.isFinite(v[k]))?foodValue(sum(list,k)):null]));
 function foodMath(data,mode='calculate'){
  const ingredient=mode==='ingredient';
  const basis=data.basis==='100'?'100':'1',grams=basis==='100'?Number(data.grams):null;
@@ -28,18 +30,19 @@ function foodMath(data,mode='calculate'){
  const macroK=complete?macroEnergy(label.m0,label.m1,label.m2):null;
  if(mode==='calculate'&&label.k==null&&!complete)return {error:'Укажи калории или все три значения БЖУ'};
  if(basis==='100'&&label.m0+label.m1+label.m2>101)return {error:'На 100 г продукта приходится больше 100 г БЖУ'};
- const out={basis,grams,label,estimated:label.k==null&&complete,fromBju:complete?roundFood(macroK*factor):null};
+ const out={basis,grams,label,estimated:label.k==null&&complete,fromBju:complete?foodValue(macroK*factor):null};
  for(let k of nutrients){
   const n=k==='k'?label.k??macroK:label[k];
-  out[k]=n==null?null:roundFood(n*factor)
+  out[k]=n==null?null:foodValue(n*factor)
  }
  if(!ingredient&&out.k>30000)return {error:'Проверь размер порции и единицы'};
  return out
 }
 function meal(r={}){
+ if(r.batch)return showServing(r);
  editId=r.id;
  const basis=r.basis||'1',src=r.label||r;
- const quantity=r.grams||100;
+ const quantity=r.grams??100;
  const options=meals.map(t=>choose(t,t,r.meal||mealNow())).join('');
  const records=Object.keys(p.days).sort().reverse().flatMap(k=>p.days[k].food||[]);
  const seen=new Set(),recent=records.filter(f=>{if(seen.has(f.title))return false;seen.add(f.title);return true}).slice(0,8);
@@ -50,7 +53,7 @@ function meal(r={}){
    `<div class="twin"><label>Приём пищи<select name="meal">${options}</select></label>${fld('time','Время',r.time||secondsNow(),'time')}</div>`+
    (p.hideNutrition?'<details class="meal-data"><summary>Указать калории и БЖУ</summary>':'')+
    `<label>Пищевая ценность<select name="basis">${choose('1','За всю порцию',basis)}${choose('100','На 100 г продукта',basis)}</select></label>
-   <div id="portion" ${basis==='100'?'':'hidden'}>${num('grams','Вес порции, г',quantity,10000,1,'')}</div>`+
+   <div id="portion" ${basis==='100'?'':'hidden'}>${num('grams','Вес порции, г',quantity,10000,1,'inputmode="decimal"')}</div>`+
    num('k','Ккал с этикетки',src.k??'',30000,0,'placeholder="Или оставь пустым для расчёта"')+
    `<div class="food-nutrients">${macroNames.map((x,i)=>num('m'+i,x+', г',src['m'+i]??'',3000,0,'')).join('')}</div>
     <div id="foodPreview" class="estimate" aria-live="polite"></div>`+
@@ -71,19 +74,25 @@ function updateFoodPreview(){
   (m.estimated?'<small>По БЖУ · 4 × Б + 9 × Ж + 4 × У</small>':m.fromBju!=null&&Math.abs(m.fromBju-m.k)>1?`<small>По БЖУ ≈ ${fmt(m.fromBju)} ккал. Запишу значение с этикетки.</small>`:'')
 }
 function saveFood(f,r){
- const v=foodMath(r,'diary');if(v.error)return toast(v.error);
- if(date>today())return toast('Для будущего дня используй меню. Еду отмечай после приёма пищи.');
+ if(!f.isConnected||f.recorded)return;
+ const s=f.batchDate||f.chatDay||date,old=f.entry;
+ if(s>today())return toast('Для будущего дня используй меню. Еду отмечай после приёма пищи.');
+ if(s===today()&&r.time>secondsNow())return toast('Укажи время, которое уже наступило');
  if(!r.title.trim())return toast('Напиши название блюда');
- const old=f.entry;
+ const v=f.batchDate?readServing(f):foodMath(r,'diary');
+ if(v.error)return toast(v.error);
  const entry={...v,id:old.id||uid(),title:r.title.trim(),meal:r.meal,time:r.time,origin:old.origin||'',menuId:old.menuId||''};
- const list=day().food;
+ const list=day(s).food;
  if(!old.id&&old.menuId&&list.some(f=>f.menuId===old.menuId))return toast('Это блюдо уже есть в дневнике');
  if(old.id){
   const index=list.findIndex(k=>k.id===old.id);
   if(index<0)return toast('Открой блюдо заново');
   list[index]=entry
  }else list.push(entry);
- recordProposal();done(p.hideNutrition||v.k==null?'Блюдо записано':'Записано · '+fmt(v.k)+' ккал');reactReef()
+ f.recorded=true;
+ if(f.menuRequest)recordServingReply(f.menuRequest,entry,s);
+ recordProposal();done(p.hideNutrition||v.k==null?'Блюдо записано':'Записано · '+fmt(v.k)+' ккал');reactReef();
+ if(f.menuRequest)jump()
 }
 function diaryEnergy(list){
  const count=list.filter(f=>f.k!=null).length;
@@ -123,13 +132,13 @@ function nutrition(){
   ${btn('meal',ic('plus')+' Добавить еду','action full')}
   <div class="two-actions">${btn('photo',ic('photo')+' По фото','row center')}${btn('foodChat',ic('wave')+' По БЖУ','row center')}</div>
   ${miniTitle('Планирование')}
-  ${rows(selectionRow('go:kitchen','basket','Меню и корзина','Что приготовить и сколько докупить','amber')+selectionRow('waterPanel','water','Вода',day().water!=null?fmt(day().water)+' мл':'Мой объём за день','sky'))}
+  ${rows(selectionRow('batchMeal','food','Домашнее блюдо','Рассчитать порцию по составу и весу','mint')+selectionRow('go:kitchen','basket','Меню и корзина','Что приготовить и сколько докупить','amber')+selectionRow('waterPanel','water','Вода',day().water!=null?fmt(day().water)+' мл':'Мой объём за день','sky'))}
   ${show?`<details class="food-weight"><summary>Как посчитано</summary>${note('Суммирую только записи дневника. Меню и покупки здесь не учитываются. Для записей без ккал беру 4 ккал на грамм белков и углеводов, 9 на грамм жиров. Значения приблизительные.')}</details>`:''}
   <details class="food-weight"><summary>Вес ${show&&day().weight?'· '+fmt(+day().weight)+' кг':''}</summary>${weightBlock()}</details>
  </section>`
 }
 document.addEventListener('input',e=>{
- if(e.target.form?.id==='food')updateFoodPreview();
+ if(e.target.form?.id==='food')e.target.form.batchDate?previewServing():updateFoodPreview();
  if(e.target.form?.id==='productForm'&&e.target.name==='name')$('productMatch').hidden=true
 });
 
@@ -215,7 +224,7 @@ function foodStatus(menu){
   ${track(total.known,menu.budget,rest<0?'#ff9b81':'var(--aqua)')}
   <div class="split"><span>${total.missing?'Без цены · '+total.missing:rest<0?'Сверх бюджета':'Остаётся'}</span><b>${total.missing?(rest<0?'Сверх бюджета':'Итог неполный'):rub(Math.abs(rest))}</b></div>
   ${total.portion!=null&&menu.dishes.length?note('Стоимость порций · '+rub(total.portion)+' на всех'):''}
-  ${menu.dishes.length?`<div class="portion-summary">На человека · ${amount}<div class="macro-all">${foodUnits(amounts)}</div>${incomplete?note('Прочерк означает, что данных не хватает.'):''}</div>`:''}</section>`
+  ${!p.hideNutrition&&menu.dishes.length?`<div class="portion-summary">На человека · ${amount}<div class="macro-all">${foodUnits(amounts)}</div>${incomplete?note('Прочерк означает, что данных не хватает.'):''}</div>`:''}</section>`
 }
 // A pack of ten eggs is not a recipe quantity. Show the edible amount per serving.
 const edibleName=name=>name==='Яйца С2 · 10 шт.'?'Яйца С2':name;
@@ -225,7 +234,7 @@ function menuDishCard(menu,r){
  const v=recipeTotals(menu,r),logged=day().food.some(f=>f.menuId===r.id);
  return `<article class="card recipe"><div class="split">${tagText(esc(r.meal))}${icon('recipe:'+r.id,'edit','Изменить блюдо')}</div>
  <h3>${esc(r.title)}</h3>
- ${note((v.k!=null?'≈ '+fmt(v.k)+' ккал':'Калории не указаны')+' · '+foodUnits(v))}
+ ${p.hideNutrition?'':note((v.k!=null?'≈ '+fmt(v.k)+' ккал':'Калории не указаны')+' · '+foodUnits(v))}
  <details><summary>Состав и приготовление</summary>
  ${v.parts.map(t=>`<div class="split item"><span>${esc(edibleName(t.name))}</span><b>${partAmount(t)}</b></div>`).join('')}
  <p>${esc(r.recipe)}</p>${note('Одна порция'+(v.cost!=null?' · '+rub(v.cost):''))}</details>
@@ -311,6 +320,7 @@ function menuPrompt(){
   btn('sampleMenu','Открыть пример без сети','ghost full'))
 }
 function foodClick(act,id){
+ if(servingClick(act,id)||reviseMenuClick(act,id))return true;
  const menu=kitchenNow();
  switch(act){
  case 'nutritionNumbers':p.hideNutrition=!p.hideNutrition;done();break;
@@ -336,11 +346,7 @@ function foodClick(act,id){
  case 'repeatFood':{
   const prev=Object.values(p.days).flatMap(d=>d.food).find(t=>t.id===id);
   if(prev)meal({...prev,id:undefined,menuId:'',time:secondsNow(),meal:mealNow()});break}
- case 'eat':{
-  if(date>today()){toast('Отметь еду после приёма пищи');break}
-  const dish=menu.dishes.find(t=>t.id===id),v=recipeTotals(menu,dish);
-  proposal=null;
-  meal(day().food.find(f=>f.menuId===id)||{...v,meal:dish.meal,title:dish.title,menuId:id,origin:'Приблизительно по составу меню'});break}
+ case 'eat':openDish(id);break;
  case 'multiBuy':multiBuy(menu);break;
  case 'copyMenu':sheet('Скопировать меню',form('copyMenu',fld('day','На какой день?',shift(date,1),'date')+
   checkRow('carry','Взять расчётный остаток',false,'Предполагаем, что все покупки сделаны и все порции приготовлены. Проверь запас после копирования.'),'Скопировать'));break;
@@ -360,6 +366,7 @@ function duplicateMenu(menu,carry=false){
  return copy
 }
 function foodSubmit(f,r){
+ if(reviseMenuSubmit(f,r))return true;
  const menu=kitchenNow();
  switch(f.id){
  case 'food':saveFood(f,r);break;
@@ -625,7 +632,7 @@ function dayIdeaCard(menu,offer,i){
   <div class="pantry-meals">${dishes.map(d=>`<div><small>${esc(d.meal)}${d.id?' · уже в меню':''}</small>${esc(d.title)}</div>`).join('')}</div>
   <details><summary>Состав и покупки</summary>
    <b>На человека</b>
-   ${note((v.k==null?'Ккал не указаны':'≈ '+fmt(v.k)+' ккал')+' · '+foodUnits(v))}
+   ${p.hideNutrition?'':note((v.k==null?'Ккал не указаны':'≈ '+fmt(v.k)+' ккал')+' · '+foodUnits(v))}
    ${dishes.map(d=>`<div class="pantry-recipe"><b>${esc(d.title)}</b>
     <div>${recipeTotals(menu,d).parts.map(t=>esc(edibleName(t.name))+' — '+partAmount(t)).join('<br>')}</div>
     <p>${esc(d.recipe)}</p></div>`).join('')}
@@ -678,7 +685,7 @@ function showIdeas(){
   return `<article class="card recipe pantry-idea">
    ${tagText(atHome?'Всё есть дома':products.length?'Докупить на '+rub(cost):'Уже есть в корзине')}
    <h3>${esc(dish.title)}</h3>
-   ${note(facts?'На порцию · '+facts:'Заполни БЖУ в корзине')}
+   ${p.hideNutrition?'':note(facts?'На порцию · '+facts:'Заполни БЖУ в корзине')}
    <details><summary>Состав и приготовление</summary>
     ${v.parts.map(t=>`<div class="split item"><span>${esc(edibleName(t.name))}</span><b>${partAmount(t)}</b></div>`).join('')}
     <p>${esc(dish.recipe)}</p>

@@ -48,6 +48,13 @@ function restoreProfile(u,alarms){
   require(validDate(key)&&record(d));
   d.food??=[];d.moves??=[];d.habits??={};d.study??={};
   require(objects(d.food)&&objects(d.moves)&&record(d.study)&&record(d.habits));
+  for(const entry of d.food)if(entry.batch!=null){
+   const b=entry.batch;
+   require(record(b)&&objects(b.items));
+   if(b.total!=null)require(record(b.total)&&b.items.length===0);
+   require(b.items.every(x=>typeof x.name==='string'&&Number.isFinite(x.amount)));
+   require(!servingMath(b).error)
+  }
   for(const name of ['lessons','uses','coffee'])if(d[name]!=null)require(objects(d[name]));
   if(d.snap!==undefined)require(typeof d.snap==='string'&&/^[a-z0-9]{5,40}$/.test(d.snap))
  }
@@ -65,6 +72,7 @@ function restoreProfile(u,alarms){
  for(const t of u.tasks){
   require(validDate(t.day)&&isClock(t.time)&&typeof t.title==='string'&&Number.isInteger(t.mins)&&t.mins>=1&&t.mins<=1440);
   if(t.kind==='duo'&&t.subject)require(Object.hasOwn(topicInfo,t.subject));
+  if(t.snoozeAt!=null)require(Number.isSafeInteger(t.snoozeAt)&&t.snoozeAt>0);
   t.remind=alarms&&t.remind===true
  }
  for(const n of u.notes){

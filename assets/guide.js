@@ -4,20 +4,24 @@ const setupFields={
  age:['Возраст',1,120],height:['Рост, см',40,260],weight:['Вес, кг',10,500],intent:['Моя цель'],level:['Уровень английского'],language:['Язык программирования'],eng:['Английский, мин в день',1,1440],dev:['Программирование, мин в день',1,1440],morning:['План на утро',8],noon:['Дневной вопрос',9],evening:['Итоги дня',4]
 };
 function currentProfile(){
- let v={age:p.body?.age,height:p.body?.height,weight:day(today()).weight||p.body?.weight,intent:p.intent,language:p.language,level:p.level};
+ let v={age:p.body?.age,height:p.body?.height,weight:getDay(today()).weight||p.body?.weight,intent:p.intent,language:p.language,level:p.level};
  for(let k of ['eng','dev'])v[k]=p.studies.find(h=>h.id===k)?.goal;
  for(let k of ['morning','noon','evening'])v[k]=p.reminders.find(r=>r.type===setupFields[k][1])?.time;
  return v
 }
 function profileForm(id){
  let m=p.messages.find(x=>x.id===id&&id),v=currentProfile(),updates=m?.profile||{};
- sheet(m?'Проверить изменения':'Мои данные',note('Изменения сохранятся только в текущем профиле. Вес относится к сегодняшнему дню. Уведомления включаются отдельно.')+form('profileEdit',(m?'':fld('nickname','Имя или псевдоним',p.name,'text','required maxlength="64" autocomplete="off"'))+Object.entries(setupFields).map(([k,[title,min,max]])=>{
+ sheet(m?'Проверить изменения':'Мои данные',note('Изменения сохранятся только в текущем профиле. Если изменишь вес, запишу замер за '+stamp(today())+'. Уведомления включаются отдельно.')+form('profileEdit',(m?'':fld('nickname','Имя или псевдоним',p.name,'text','required maxlength="64" autocomplete="off"'))+Object.entries(setupFields).map(([k,[title,min,max]])=>{
  let x=updates[k],prev=v[k]??'';
  if(typeof x!=='string'&&typeof x!=='number'||!String(x).trim()||max&&!(+x>=min&&+x<=max)||min&&!max&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x))x=prev;
  return (String(prev)!==String(x)?`<strong>Было · ${esc(prev||'не задано')}</strong>`:'')+fld(k,title,x,max?'number':min?'time':'text',max?`min="${min}" max="${max}" step="0.1"`:'maxlength=200')
- }).join('')+`<input type="hidden" name="proposalId" value="${esc(id||'')}">`,'Сохранить профиль'))
+ }).join('')+`<input type="hidden" name="proposalId" value="${esc(id||'')}">`,'Сохранить профиль'));
+ const f=$('profileEdit');f.weighDay=today();f.previousWeight=String(v.weight??'');
+ f.confirmWeight=!!m&&Object.hasOwn(updates,'weight')&&String(updates.weight)===f.elements.weight.value
 }
 function storeProfile(r){
+ const f=$('profileEdit'),s=f.weighDay,recordWeight=f.confirmWeight||r.weight!==f.previousWeight;
+ if(recordWeight&&s>today())return toast('День замера ещё не наступил. Открой профиль снова.');
  if(r.nickname!=null){
   const name=r.nickname.trim();
   if(!name)return toast('Укажи имя профиля');
@@ -25,8 +29,11 @@ function storeProfile(r){
   p.name=name
  }
  p.body??={};
- for(let k of ['age','height','weight'])p.body[k]=r[k];
- if(r.weight)day(today()).weight=+r.weight;else delete day(today()).weight;
+ for(let k of ['age','height'])p.body[k]=r[k];
+ if(recordWeight){
+  if(r.weight)day(s).weight=+r.weight;else if(getDay(s).weight!=null)delete day(s).weight;
+  if(s===today()||!getDay(today()).weight)p.body.weight=r.weight
+ }
  for(let k of ['intent','level','language'])p[k]=r[k].trim();
  for(let k of ['eng','dev'])if(r[k]){
  let h=p.studies.find(x=>x.id===k);

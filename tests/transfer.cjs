@@ -16,6 +16,7 @@ async function run(){
    p.reminders[0].on=true
    p.messages.push({id:uid(),date:today(),text:'Сегодня отметил',logged:'Проект <А & Б>',local:true})
    day().sleep=7
+   day().food.push({id:uid(),title:'Плов',...servingMath({items:[],total:{k:1200},mode:'weight',portion:250,output:800})})
    save()
    window.oldData=JSON.stringify(p)
    window.erased=[]
@@ -34,6 +35,7 @@ async function run(){
   assert.equal(muted.notes[0].savedReminder,before.notes[0].reminder)
   assert.equal(muted.notes[0].reminder,'')
   assert.equal(muted.tasks[0].remind,false)
+  assert.deepEqual(await js(()=>[day().food[0].batch.output,day().food[0].k]),[800,375])
   assert.equal(muted.visits[0].muted,true)
   assert.deepEqual(await js(()=>[timerList,permitCalls]),[[],0])
   for(const field of ['autoWatch','autoBalance','coachAI','dialogue','voiceConsent','balance'])assert(!muted[field])
@@ -55,6 +57,8 @@ async function run(){
     u=>{u.tasks[0].time='bad'},
     u=>{u.days['2026-99-81']=day()},
     u=>{u.days[today()].study=[]},
+    u=>{u.days[today()].food[0].batch.portion=900},
+    u=>{u.tasks[0].snoozeAt='oops'},
     u=>{u.notes[0].id='<id>'},
     u=>{u.quiet=['25:00','13:00']}
    ]){

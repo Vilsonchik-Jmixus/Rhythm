@@ -99,7 +99,7 @@ function eventDescription(a){
 const choiceEvents=['askSmoke','duo','clarify'];
 function reviewLine(a,i){
  const {name,label}=eventDescription(a),needs=choiceEvents.includes(a.type);
- const s=a.when==='yesterday'?shift(today(),-1):a.when==='today'?today():date;
+ const s=a.logDay;
  const type=a.type;
  const key=type==='food'?'food':type==='coffee'?'coffee':type==='sleep'?'moon':type==='water'?'water':topicInfo[type]?'book':'wave';
  const options={askSmoke:{smoke:'Сигареты',vape:'Вейп'},duo:Object.fromEntries(Object.entries(topicInfo).map(([k,v])=>[k,v[0]])),clarify:{alcohol:'Алкоголь',drink:'Энергетик'}};
@@ -111,7 +111,11 @@ function reviewLine(a,i){
   ${conflict?note('Есть таймер или недавняя запись по этому предмету. Проверь, что это ещё одно занятие.'):''}</article>`
 }
 function showReview(text,items,fromAI=null){
- review={text,items:items.map(x=>({...x})),fromAI,voice:transcript};
+ // Resolve relative dates once. The sheet may stay open past midnight or a timezone change.
+ const now=fromAI?.referenceDay||fromAI?.date||today(),selected=fromAI?.date||date;
+ const days={selected,today:now,yesterday:shift(now,-1)};
+ const fixedTime=secondsNow();
+ review={text,days,items:items.map(x=>({...x,logDay:days[x.when]||selected,time:x.time||fixedTime})),fromAI,voice:transcript};
  renderReview()
 }
 function renderReview(){
@@ -134,16 +138,16 @@ function adjustEvent(index){
   (a.type==='food'?fld('title','Название',a.detail,'text','required maxlength=100'):'')+
   (a.type.startsWith('clean')||a.type==='craving'?'':fld('amount',field,a.amount,'number',`required min="${countable?1:0.1}" step="${countable?1:.1}" max="${study?1440:a.type==='coffee'?50:200000}"`))+
   fld('time','Когда',a.time||secondsNow(),'time')+
-  `<label>День<select name="when">${[['selected',stamp(date)],['today','Сегодня'],['yesterday','Вчера']].map(([v,t])=>choose(v,t,a.when)).join('')}</select></label>
+  `<label>День<select name="when">${Object.entries({...review.days,now:today()}).filter(([key,day])=>key!=='now'||day!==review.days.today).map(([v,t])=>choose(v,stamp(t)+(v==='selected'?' · в чате':t===today()?' · сегодня':t===shift(today(),-1)?' · вчера':''),a.when)).join('')}</select></label>
   <input type="hidden" name="idx" value="${index}">`,'Готово')+btn('backReview','Назад к списку','full ghost'))
 }
 function confirmReview(){
  if(!review)return;
  const {text,items,fromAI}=review;
  if(items.some(a=>choiceEvents.includes(a.type)))return;
- if(items.some(a=>a.time&&isPastEventInvalid(a)))return toast('Исправь время. Оно ещё не наступило.');
+ if(items.some(isPastEventInvalid))return toast('Исправь время. Оно ещё не наступило.');
  const possible=items.some(a=>topicInfo[a.type]||a.type==='dev');
- if(possible&&items.some(a=>p.focus?.id===a.type||(getDay(a.when==='yesterday'?shift(today(),-1):a.when==='today'?today():date).lessons||[]).some(x=>x.topic===a.type&&Date.now()-x.at<=3600000))&&
+ if(possible&&items.some(a=>p.focus?.id===a.type||(getDay(a.logDay).lessons||[]).some(x=>x.topic===a.type&&Date.now()-x.at<=3600000))&&
    !confirm('Недавно это занятие уже отмечали или запустили таймер. Добавить минуты ещё раз?'))return;
  const prev=p.messages.slice(-2);
  if(prev[1]?.changes?.length&&prev[1].date===date&&prev[0]?.text===text&&!confirm('Похоже на предыдущую запись. Сохранить ещё раз?'))return;
@@ -155,8 +159,8 @@ function confirmReview(){
  if(zHidden()){transcript=false;review=null;reactReef()}
 }
 function isPastEventInvalid(a){
- const s=a.when==='today'?today():a.when==='yesterday'?shift(today(),-1):date;
- return s>today()||s===today()&&a.time>secondsNow()
+ const s=a.logDay;
+ return !validDate(s)||s>today()||s===today()&&a.time>secondsNow()
 }
 function audioWave(){
  return '<div class="record-wave" aria-hidden="true">'+Array.from({length:48},(_,i)=>
@@ -188,10 +192,13 @@ function textFood(s){
  const t=s.toLowerCase();
  if(!/съел|поел|обедал|ужинал|завтракал|перекусил|съела/.test(t)||/[?]|хочу|завтра |бы |не ел|не съел|если|друг|он |она |планирую/.test(t))return [];
  const k=t.match(/(\d+(?:[.,]\d+)?)\s*(?:ккал|калори[а-я]*)/i);
- if(!k||+k[1]<=0)return [];
- const title=s.split(/[,.!]/)[0].replace(/^.*?(?:съел[а]?|поел[а]?|обедал[а]?|ужинал[а]?|завтракал[а]?|перекусил[а]?)\s*/i,'').replace(/(?:на |около )?\d+\s*(ккал|калори[а-я]*).*$/i,'').replace(/^[:—\s]+|[:—\s]+$/g,'').trim();
- const items=[{type:'food',amount:+k[1].replace(',','.'),detail:title?(title[0].toUpperCase()+title.slice(1,100)):'Блюдо',when:t.includes('вчера')?'yesterday':'selected'}];
- if(/кофе|капучино|латте/.test(t)&&!/без кофе/.test(t))items.push({type:'coffee',amount:+(t.match(/(\d+)\s*чаш/)?.[1]||1),when:items[0].when});
+ if(!k||!(+k[1].replace(',','.')>0)||/позавчера|дней назад|неделю назад|не (?:поел|обедал|ужинал|завтракал|перекусил)/.test(t))return [];
+ const clock=t.match(/(?:^|\s)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/);
+ const time=clock?clock[1].padStart(2,'0')+':'+clock[2]:'';
+ const when=t.includes('вчера')?'yesterday':t.includes('сегодня')?'today':'selected';
+ const title=s.replace(/(?:^|\s)(?:в )?(?:[01]?\d|2[0-3]):[0-5]\d(?!\d)/g,' ').replace(/(?:^|\s)(?:вчера|сегодня)(?![а-я])/gi,' ').replace(/(\d)[.,](\d)/g,'$1$2').split(/[,.!]/)[0].replace(/^.*?(?:съел[а]?|поел[а]?|обедал[а]?|ужинал[а]?|завтракал[а]?|перекусил[а]?)\s*/i,'').replace(/(?:на |около )?\d+\s*(ккал|калори[а-я]*).*$/i,'').replace(/^[:—\s]+|[:—\s]+$/g,'').trim();
+ const items=[{type:'food',amount:+k[1].replace(',','.'),detail:title?(title[0].toUpperCase()+title.slice(1,100)):'Блюдо',when,time}];
+ if(/кофе|капучино|латте/.test(t)&&!/без кофе/.test(t))items.push({type:'coffee',amount:+(t.match(/(\d+)\s*чаш/)?.[1]||1),when,time});
  return items
 }
 function localCoach(text,answer){
@@ -208,8 +215,10 @@ function submitReef(){
   if(reminderIntent.test(text))return reminderFromChat(text);
  if(command(text))return;
  const macros=simpleMacros(text);
+ if(!p.noLocal&&weightedChat(text,macros))return;
  if(macros)return macroReply(text,macros);
- if(eventForm())return;
+ if(!p.noLocal&&(servingFromChat(text)||reviseMenuFromChat(text)))return;
+  if(eventForm())return;
  if(/^\/план(?:\s|$)/i.test(text)){
   draft='';startWizard();readPriorities(text);return
  }
@@ -263,7 +272,7 @@ function coachSubmit(f,r){
  let item=review.items[+r.idx];
  if(r.amount)item.amount=+r.amount;
  if(r.title)item.detail=r.title.trim();
- item.when=r.when;item.time=r.time;renderReview();return true
+ item.when=r.when;item.logDay=r.when==='now'?today():review.days[r.when];item.time=r.time;renderReview();return true
 }
 // An AI menu is untrusted draft data. The app recomputes quantities and prices locally.
 const menuSchema=obj({

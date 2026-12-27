@@ -62,8 +62,8 @@ function applyEvents(items,sourceDate){
  let changes=[],labels=[];
  for(let a of items.slice(0,14)){
   if(!eventKinds.includes(a.type)||choiceEvents.includes(a.type)||!Number.isFinite(a.amount)||a.amount<0||a.amount>200000)continue;
-  let s=a.when==='today'?today():a.when==='yesterday'?shift(today(),-1):sourceDate;
-  if(s>today())continue;
+  let s=a.logDay||(a.when==='today'?today():a.when==='yesterday'?shift(today(),-1):sourceDate);
+  if(!validDate(s)||s>today()||s===today()&&a.time>secondsNow())continue;
   let d=day(s),type=a.type,x=a.amount,label='',change={s,type,id:uid()};
   let k=type.startsWith('clean')?type.slice(5).toLowerCase():type==='craving'?'vape':type;
   if(Object.hasOwnProperty.call(kinds,k)){
@@ -86,7 +86,7 @@ function applyEvents(items,sourceDate){
    label='Кофе · '+x+' '+plural(x,['чашка','чашки','чашек'])
   }else if(type==='food'){
    if(x<=0||x>30000)continue;
-   d.food.push({id:change.id,title:String(a.detail||'Еда').slice(0,100),time:a.time||secondsNow(),meal:mealNow(),k:roundFood(x),m0:null,m1:null,m2:null,origin:'Из чата'});
+   d.food.push({id:change.id,title:String(a.detail||'Еда').slice(0,100),time:a.time||secondsNow(),meal:mealNow(a.time),k:x,m0:null,m1:null,m2:null,origin:'Из чата'});
    label=(a.detail||'Еда')+' · '+fmt(x)+' ккал'
   }else if(type==='walk'||type==='workout'){
    if(x>1440)continue;
@@ -250,4 +250,4 @@ function coachAct(act,id,n){
 }
 setInterval(checkCoach,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkCoach()});
-window.resumed=()=>{checkLesson();offerTour();checkCoach();if(p?.autoBalance)refreshBalance(true);if(p?.autoWatch)readWatch(today(),true)};
+window.resumed=()=>{resumeDay();offerTour();checkCoach();if(p?.autoBalance)refreshBalance(true);if(p?.autoWatch)readWatch(today(),true)};

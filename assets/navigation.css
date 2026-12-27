@@ -1,0 +1,23 @@
+:root{--bg:#101012;--card:#1c1c20;--line:#333338;--dim:#bdbdc6;--orange:#ff933f}
+#top{padding:10px 0 5px}
+#top .brand{min-height:44px}
+#top .icon{color:#d9d9df}
+#page>.title{gap:4px}
+#page>.title h1{flex:1}
+#page>.title .date{min-height:44px;background:#28221e;border:0;color:#ffb476}
+#page>.title .icon{margin-left:-9px;color:var(--orange)}
+#bar{background:#19191c;padding:5px 5px calc(7px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px #0002}
+#bar button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:clamp(11px,3.2vw,13px);line-height:1.35;font-weight:600;min-height:56px;padding:3px 0}
+.navSymbol{display:grid;place-items:center;position:relative;width:58px;max-width:100%;height:30px;border-radius:20px}
+.navSymbol svg{margin:0;width:22px;height:22px}
+.navSymbol i{position:absolute;top:2px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--orange)}
+#bar .here .navSymbol{background:#50301d;color:#ffad67}
+#bar .here svg{filter:none}
+button:focus-visible,summary:focus-visible{outline:2px solid #ffb476;outline-offset:2px}
+.talk .quick button,.talk .chatbar button{min-height:42px}
+.talk .composer:focus-within{border-color:var(--orange)}
+.talk #thread{background:radial-gradient(ellipse at 60% 0%,#ff8b3609,transparent 65%)}
+@media(min-height:630px){.talk #page>.title{top:10px}.talk #page>.title .date{min-height:42px}}
+@media(max-width:385px){.talk #page>.title{left:52%}.talk #top .brand{font-size:17px}.talk #page>.title .date{font-size:13px}}
+@media(max-height:590px){.talk:not(:focus-within) #bar{display:flex}.talk #bar button{min-height:44px}.talk .navSymbol{height:24px}}
+@media(max-width:350px){#page>.title h1{font-size:23px}}

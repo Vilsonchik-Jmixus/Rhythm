@@ -1,0 +1,52 @@
+
+'use strict';
+const setupFields={
+ age:['Возраст',1,120],height:['Рост, см',40,260],weight:['Вес, кг',10,500],intent:['Моя цель'],level:['Уровень английского'],language:['Язык программирования'],eng:['Английский, мин в день',1,1440],dev:['Программирование, мин в день',1,1440],morning:['План на утро',8],noon:['Дневной вопрос',9],evening:['Итоги дня',4]
+};
+function currentProfile(){
+ let v={age:p.body?.age,height:p.body?.height,weight:day(today()).weight||p.body?.weight,intent:p.intent,language:p.language,level:p.level};
+ for(let k of ['eng','dev'])v[k]=p.studies.find(h=>h.id===k)?.goal;
+ for(let k of ['morning','noon','evening'])v[k]=p.reminders.find(r=>r.type===setupFields[k][1])?.time;
+ return v
+}
+function profileForm(id){
+ let m=p.messages.find(x=>x.id===id&&id),v=currentProfile(),updates=m?.profile||{};
+ sheet(m?'Проверить изменения':'Мои данные',note('Изменения сохранятся только в текущем профиле. Вес относится к сегодняшнему дню. Уведомления включаются отдельно.')+form('profileEdit',Object.entries(setupFields).map(([k,[title,min,max]])=>{
+ let x=updates[k],prev=v[k]??'';
+ if(typeof x!=='string'&&typeof x!=='number'||!String(x).trim()||max&&!(+x>=min&&+x<=max)||min&&!max&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x))x=prev;
+ return (String(prev)!==String(x)?`<strong>Было · ${esc(prev||'не задано')}</strong>`:'')+fld(k,title,x,max?'number':min?'time':'text',max?`min="${min}" max="${max}" step="0.1"`:'maxlength=200')
+ }).join('')+`<input type="hidden" name="proposalId" value="${esc(id||'')}">`,'Сохранить профиль'))
+}
+function storeProfile(r){
+ p.body??={};
+ for(let k of ['age','height','weight'])p.body[k]=r[k];
+ if(r.weight)day(today()).weight=+r.weight;else delete day(today()).weight;
+ for(let k of ['intent','level','language'])p[k]=r[k].trim();
+ for(let k of ['eng','dev'])if(r[k]){
+ let h=p.studies.find(x=>x.id===k);
+ if(h)h.goal=+r[k];else p.studies.push({id:k,name:k==='eng'?'Английский':'Программирование',goal:+r[k]})
+ }
+ for(let k of ['morning','noon','evening'])if(r[k])p.reminders.find(x=>x.type===setupFields[k][1]).time=r[k];
+ let m=p.messages.find(x=>x.id===r.proposalId);if(m)delete m.profile;
+ if(p.autoPlan)recalculate();done('Профиль сохранён')
+}
+function guide(i=0){
+ let steps=[
+ ['home','Начни с главной','Нажми «Собрать с Рифом», выбери интересы и время. В меню трекеров настрой, что видеть каждый день.'],
+ ['calendar','План на день','Выбери урок Duolingo по настроению или добавь проект. Отметь урок вручную после возврата. Риф напомнит, если Android разрешает уведомления.'],
+ ['food','Калории и корзина','Отправь «БЖУ 30/10/40» в чат для расчёта. В «Питании» есть меню на день. Блюда попадут в дневник только после проверки.'],
+ ['book','Заметки под рукой','В «Дневнике» собраны события дня. Добавь личную заметку, укажи время напоминания. Поиск работает по всем дням.'],
+ ['wave','Разговор с Рифом','Нажми «Поговорить». Подключения находятся в профиле. Укажи ключ OpenAI для диктовки и выбери модель для переписки. Перед отправкой проверь данные.']
+ ];
+ let [k,title,info]=steps[i];
+ sheet('Знакомство · '+(i+1)+' / '+steps.length,track(i+1,steps.length)+badge(k)+`<h2>${title}</h2><p>${info}</p>`+
+ `<div class="row">${i?btn('guide:'+(i-1),'Назад','flex'):btn('hide','Пропустить','flex')}${i===4?btn('hide','Готово','action flex'):btn('guide:'+(i+1),'Дальше','action flex')}</div>`+btn('demo','Демо для скриншота','outline full')+note('В демо видны вымышленные записи. Не вводи личные данные.'))
+}
+function firstGuide(){
+ if(p&&!needsSetup()&&!p.guide21&&!window.demoMode){p.guide21=true;save();guide()}
+}
+function profileDraft(){
+ if(!Ritm.connected(p.id))return settings();
+ promptChat('Настрой мой профиль. Мои цели и показатели: ');
+ $('draft')?.focus()
+}

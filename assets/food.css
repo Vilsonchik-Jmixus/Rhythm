@@ -1,0 +1,25 @@
+.nutrition{font-variant-numeric:tabular-nums}
+.nutrition .hero{padding-top:10px}
+.nutrition .food-target{color:#ffb77f;background:#472d1e;padding:8px 12px;gap:7px;font-size:14px;min-height:44px}
+.food-target svg,.food-entry svg{width:18px;height:18px}
+.food-nutrients,.food-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.food-nutrients{margin-top:16px}
+.food-nutrients b{display:block;font-size:19px}
+.food-nutrients small{font-size:13px}
+.food-nutrients .track{height:5px;margin:6px 0}
+.food-water{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:#abdbff}
+.food-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.food-actions button{min-height:50px;padding:8px;gap:6px}
+.food-entry{width:100%;padding:14px 0;border-radius:0;text-align:right;background:transparent}
+.food-entry:first-child{padding-top:0}
+.food-entry:last-child{padding-bottom:0}
+.food-entry+.food-entry{border-top:1px solid var(--line)}
+.food-entry .flex{text-align:left}
+.food-entry small{display:block;font-weight:400;margin-top:3px}
+.food-entry svg,.food-weight summary{color:var(--dim)}
+.food-weight summary{padding:14px 4px;cursor:pointer;font-weight:650}
+@media(max-width:350px){
+ .nutrition .hero{padding:10px 12px 14px}
+ .food-nutrients{gap:4px}
+ .food-actions button{font-size:14px}
+}

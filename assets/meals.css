@@ -1,0 +1,52 @@
+/* Meal diary and shopping list */
+.food-hero{display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;margin:0 auto 13px;
+ background:radial-gradient(ellipse at 50% 70%,#0b2b2e8c,transparent 72%);padding:17px 0 11px;color:var(--aqua);font-weight:500;gap:6px}
+.food-hero b{font:800 clamp(47px,15.5vw,68px)/1.12 var(--font);letter-spacing:-.03em;color:var(--cream)}
+.nutrition .segments{margin:8px 10px 12px;height:9px}
+.legend{display:flex;gap:10px 18px;flex-wrap:wrap;justify-content:space-around;font-size:13px;color:var(--dim)}
+.legend span,.meal-group .split b:first-child{display:flex;align-items:center;gap:10px}
+.meal-dot{height:7px;width:7px;border-radius:50%;background:var(--aqua);flex:none}
+.paint-1,.segments i.paint-1{background:var(--violet)}
+.paint-2,.segments i.paint-2{background:#ffbb80}
+.paint-3,.segments i.paint-3{background:#78bbff}
+.paint-4,.segments i.paint-4{background:#f49fc3}
+.nutrition .food-nutrients{margin:22px 4px 12px}
+.nutrition .food-nutrients b{font-family:var(--font);font-weight:800;letter-spacing:-.02em}
+#sheet .food-nutrients input{padding:9px 10px}
+.food-nutrients label{font-size:13px}
+.meal-group{padding:16px 3px 13px}
+.meal-group+.meal-group{border-top:1px solid var(--line)}
+.meal-group .food-entry{padding:9px 0 3px 17px;line-height:1.28;color:var(--dim);font-size:14px}
+.meal-group small{font-size:12px}
+.meal-group b{font-weight:600}
+.estimate{padding:14px;border:1px solid #215451;background:#112a2c;border-radius:19px;color:#c5f6ef;font-size:14px}
+.estimate strong{font:800 21px var(--font);display:inline-block}
+.estimate small{display:block;color:#aac7ce;padding:4px 0}
+.basket-total{padding:14px 19px 18px;background:linear-gradient(125deg,#142c34,#141f3e);border-radius:23px}
+.basket-total .overline{color:#81eee0}
+.basket-total .icon{margin:-6px -9px -6px 0}
+.cash-total{font:800 clamp(24px,7vw,32px) var(--font);letter-spacing:-.04em}
+.cash-total small{font:450 14px Golos,sans-serif;letter-spacing:normal}
+.basket-total .track{margin:12px 0}
+.basket-total .split{font-size:14px}
+.basket-total p{font-size:13px;margin:6px 0 0}
+.portion-summary{font-size:14px;margin-top:12px;padding-top:12px;border-top:1px solid #ffffff20}
+.mode-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--card);padding:4px;border-radius:20px;margin-top:17px}
+.mode-switch button{min-height:43px;background:none;color:var(--dim)}
+.mode-switch .selected{background:#27303e;color:var(--cream)}
+.recipe .icon{margin-right:-8px;margin-top:-8px}
+.recipe .split{gap:12px}
+.recipe summary{color:#c3ccde;font-weight:550;font-size:14px}
+.recipe details p{color:#d5dbea;white-space:pre-line}
+.shopping-list{margin-top:13px}
+.shop-row{display:flex;align-items:center;gap:10px;padding:13px 0}
+.shop-row+.shop-row{border-top:1px solid var(--line)}
+.shop-row .check,.shop-row .dot{display:grid;place-items:center;width:32px;height:32px;min-height:32px;border-width:1px}
+.shop-row>span{font-size:14px}
+.product-line{padding:0;text-align:left;background:none}
+.product-line small{display:block;margin-top:3px;font-size:12px}
+.shop-row .active+.product-line b{color:var(--dim);text-decoration:line-through}
+.macro-all{margin-top:5px;font-weight:650;font-size:13px;color:var(--aqua)}
+#bulkPreview .item{gap:9px;font-size:14px}#bulkPreview .item .muted{font-size:12px}
+#bulkPreview .item .flex{overflow-wrap:anywhere}
+@media(max-width:355px){#bulkPreview .badge{display:none}}

@@ -10,7 +10,12 @@
 .paint-2,.segments i.paint-2{background:#ffbb80}
 .paint-3,.segments i.paint-3{background:#78bbff}
 .paint-4,.segments i.paint-4{background:#f49fc3}
-.nutrition .food-nutrients{margin:22px 4px 12px}
+.nutrition .food-nutrients{margin:22px 4px 8px}
+.nutrition-toggle{display:block;width:100%;margin:5px auto -12px}
+.meal-data summary{min-height:44px;color:var(--aqua)}
+.food-hero small{display:block}
+.meal-group .split{gap:10px}
+.meal-group .split b:nth-child(2){text-align:right}
 .nutrition .food-nutrients b{font-family:var(--font);font-weight:800;letter-spacing:-.02em}
 #sheet .food-nutrients input{padding:9px 10px}
 .food-nutrients label{font-size:13px}
@@ -41,12 +46,83 @@
 .shopping-list{margin-top:13px}
 .shop-row{display:flex;align-items:center;gap:10px;padding:13px 0}
 .shop-row+.shop-row{border-top:1px solid var(--line)}
-.shop-row .check,.shop-row .dot{display:grid;place-items:center;width:32px;height:32px;min-height:32px;border-width:1px}
+.shop-row .check,.shop-row .dot{display:grid;place-items:center;width:44px;height:44px;min-height:44px;border:0}
+.shop-row .check{position:relative;background:transparent;margin-inline:-4px}
+.shop-row .check svg{position:relative}
+.shop-row .check:before{content:'';position:absolute;inset:5px;border:1px solid #687386;border-radius:50%}
+.shop-row .check.active:before{background:#14423e;border-color:#29bca9}
+.shop-row .dot{width:34px;height:34px;min-height:34px;margin-inline:1px}
+.shop-row>span{max-width:35%;text-align:right}
+.shop-row .product-line{min-height:46px;line-height:1.35}
 .shop-row>span{font-size:14px}
 .product-line{padding:0;text-align:left;background:none}
 .product-line small{display:block;margin-top:3px;font-size:12px}
 .shop-row .active+.product-line b{color:var(--dim);text-decoration:line-through}
-.macro-all{margin-top:5px;font-weight:650;font-size:13px;color:var(--aqua)}
+.macro-all{margin-top:5px;font-weight:650;font-size:14px;color:var(--aqua)}
+.recipe .item b{flex:none}
+.basket-total .overline{min-width:0}
+.kitchen-intro.empty-day{padding:16px 6px}
+.kitchen-intro.empty-day h2{margin-top:10px}
+@media(max-height:680px){
+ .kitchen-intro.empty-day{padding:2px 6px}
+ .kitchen-intro .medium-pet{width:93px}
+ .kitchen-intro.empty-day h2{margin:5px 0}
+}
+.kitchen-restart summary{padding:18px 4px;color:var(--dim);font-size:14px}
+.pantry-link{min-height:46px;margin:6px 0 -7px}
+.pantry-link svg{width:18px;height:18px}
+.pantry-stock{border-radius:20px;background:#1b212c;padding:12px 9px 5px}
+.pantry-row,.pantry-price{display:grid;align-items:center;gap:6px;grid-template-columns:minmax(0,1fr) minmax(88px,.88fr) 70px}
+.pantry-price{grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,1fr));min-height:50px}
+.pantry-row+.pantry-row,.pantry-price+.pantry-price{border-top:1px solid var(--line);min-height:51px}
+.pantry-row label:first-child,.pantry-price>span:first-child{color:var(--cream);font-size:14px}
+.pantry-label,.pantry-label>span:first-child{padding-bottom:8px;font-size:12px;text-align:center;color:var(--dim)}
+.pantry-label>span:first-child{padding-bottom:0;text-align:left}
+.pantry-price.pantry-label{min-height:24px;padding-top:8px}
+.pantry-row>div{display:grid;gap:6px;align-items:center;grid-template-columns:minmax(0,1fr) 21px}
+.pantry-row>div span{color:var(--dim);font-size:13px}
+#mealIdeasForm .pantry-row input[type=number],#mealIdeasForm .pantry-price input[type=number]{margin:0;padding:7px 5px;border-radius:12px;min-height:43px;text-align:center;appearance:textfield}
+#mealIdeasForm input[type=number]::-webkit-inner-spin-button{appearance:none}
+.pantry-exclude{min-height:48px;display:grid;place-items:center}
+.pantry-row:has(:checked)>label:first-child{color:var(--dim);text-decoration:line-through}
+#mealIdeasForm .pantry-exclude input{accent-color:var(--violet)}
+#mealIdeasForm .pantry-prices summary{color:var(--aqua);padding:14px 0}
+#mealIdeasForm .choice-line{border-top:1px solid var(--line)}
+#mealIdeasForm .choice-line span{font-size:14px}
+#mealIdeasForm .pantry-fields>.twin{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+#mealIdeasForm select[name=pickMeal]{padding-inline:10px 4px}
+#mealIdeasForm #dayExtras .choice-line{border-top:0;padding:4px 0 12px}
+#mealIdeasForm #dayExtras label{min-height:44px}
+@media(min-height:440px){
+ .pantry-fields{max-height:calc(94vh - 180px);max-height:calc(94dvh - 180px);overflow-y:auto;overscroll-behavior:contain;margin-inline:-3px;padding:3px}
+}
+#sheet .pantry-idea h3{margin:8px 0 5px}
+#sheet .pantry-idea p{font-size:14px}
+#sheet .pantry-idea summary{padding:12px 0}
+#sheet .pantry-idea .item{font-size:14px;padding-block:10px}
+.task-brief.pantry-summary{margin-bottom:0}
+.pantry-controls{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.pantry-controls .text-button{min-height:44px;padding-inline:4px}
+.pantry-day{overflow-wrap:anywhere}
+.pantry-recipe{font-size:14px;line-height:1.45;margin-bottom:16px;border-top:1px solid var(--line);padding-top:10px}
+.pantry-recipe div{margin-top:5px;color:var(--dim);font-size:13px}
+.pantry-day .split strong{font-size:19px}
+.pantry-day .split{flex-wrap:wrap}
+.pantry-meals{display:grid;gap:12px;margin-top:12px}
+.pantry-meals>div{font-size:15px;font-weight:600;line-height:1.35}
+.pantry-meals small{display:block;color:var(--aqua);font-size:12px;font-weight:500;margin-bottom:2px}
+.pantry-pack{border-top:1px solid var(--line);font-size:13px;color:var(--dim);line-height:1.5;padding:9px 0}
+.pantry-pack b{color:var(--cream);font-size:14px}
+.pantry-pack:first-of-type{margin-top:8px}
+@media(max-width:355px){
+ .shop-row{gap:7px}
+ .pantry-row{grid-template-columns:minmax(0,1fr) 87px 62px;gap:4px}
+ .pantry-row label:first-child,.pantry-price>span:first-child{font-size:13px}
+ .pantry-label,.pantry-label>span:first-child{font-size:11px}
+ .shop-row .check:before{inset:6px}
+ .shopping-list.rows{padding-inline:11px}
+ .shop-row .product-line,.shop-row>span{font-size:13px}
+}
 #bulkPreview .item{gap:9px;font-size:14px}#bulkPreview .item .muted{font-size:12px}
 #bulkPreview .item .flex{overflow-wrap:anywhere}
 @media(max-width:355px){#bulkPreview .badge{display:none}}

@@ -4,9 +4,11 @@ function resetChatState(){
  review=null;voiceStarted=0;transcript=false;localOffer=null;coachDraft=false;foodTab='menu';mealRequest=null;kitchenOffer=null
 }
 function messageView(m){
- const mark=m.medical?'Здоровье':m.coach?'Риф · '+remNames[m.coach]:m.source?m.source:m.logged?'Дневник · на телефоне':'';
+ const mark=m.summary?'Риф · на телефоне':m.medical?'Здоровье':m.coach?'Риф · '+remNames[m.coach]:m.source?m.source:m.logged?'Дневник · на телефоне':'';
  let body=`<div class="bubble ${m.mine?'mine':''}">${mark?'<small class="sender">'+esc(mark)+'</small>':''}${esc(m.text)}${receipt(m)}</div>`;
- if(m.coach)body+=btn(m.coach===4?'survey':m.coach===8?'buildDay':'go:study',m.coach===4?'Итоги дня':m.coach===8?'План на сегодня':'К занятиям','outline full');
+ if(!m.mine&&m.text)body+=readButton(m.id);
+ if(m.id&&Object.hasOwn(summaryActions,m.summary))body+=btn('summary:'+m.id,summaryActions[m.summary][1],'outline full');
+  if(m.coach)body+=btn(m.coach===4?'survey':m.coach===8?'buildDay':'go:study',m.coach===4?'Итоги дня':m.coach===8?'План на сегодня':'К занятиям','outline full');
  if(m.profile)body+=btn('editProfile:'+m.id,'Проверить изменения профиля','full action');
  if(m.food)body+=btn('proposal:'+m.id,esc(m.food.title)+' · ≈ '+fmt(+m.food.k)+' ккал · Проверить','full outline');
  if(m.suggestions?.length)body+=btn('aiPreview:'+m.id,'Проверить предложенные записи','full outline');
@@ -35,7 +37,7 @@ function chat(){
   ${intro}${list.length>35?note('Последние 35 сообщений за день'):''}
   ${list.slice(-35).map(messageView).join('')}
   ${pending?'<div class="bubble waiting">Риф думает…</div>':''}</div>
- <div class="quick">${btn('meal','+ Еда')}${btn('quit:vape','Привычки')}${btn('chatTools','Ещё '+ic('more'))}</div>
+ <div class="quick">${btn('meal','+ Еда')}${btn('habitPicker','Привычки')}${btn('chatTools','Ещё '+ic('more'))}</div>
  <div class="composer"><div id="dictation" role="status"></div>
  ${coachDraft?btn('clearCoach','Вопрос Рифу · Вернуть обычный ввод','text-button small-mode'):''}
  ${attachment?`<div class="row">${attachment.startsWith('data:image')?`<img src="${esc(attachment)}" width="52" height="52" alt="Вложение">`:'PDF'} Вложение ${icon('unpick','x','Убрать')}</div>`:''}
@@ -46,12 +48,13 @@ function chatExtras(){
  sheet('Чем помочь?',rows(selectionRow('chatPlan','calendar','План на день','По времени и силам')+
   selectionRow('menuAI','basket','Меню и корзина','Бюджет и продукты дома','amber')+
   selectionRow('meal','food','Записать еду','Вручную или по БЖУ')+
+   selectionRow('note','edit','Личная заметка','С напоминанием или без него')+
   selectionRow('duo','headphones','Урок Duolingo','Выбрать предмет','purple')+
   selectionRow('newTask:project','code','Добавить проект')+
   selectionRow('coaching','bell','Вопросы Рифа')+
   selectionRow('trainer','wave','Команды и режим тренера')+
   selectionRow('date','calendar','День переписки',prettyDate(date)))+
-  (draft.trim()?btn('directAI','Спросить у модели','outline full'):''))
+  (draft.trim()&&!noteIntent.test(draft.trim())?btn('directAI','Спросить у модели','outline full'):''))
 }
 function simpleMacros(text){
  const t=text.toLowerCase().replace(/ё/g,'е').replace(/(\d),(\d)/g,'$1.$2');
@@ -181,7 +184,6 @@ function lessonTopic(text){
  const t=text.toLowerCase();
  return /англ|english/.test(t)?'eng':/матем|алгеб|геометр/.test(t)?'math':/шахмат/.test(t)?'chess':/музык|нотн/.test(t)?'music':''
 }
-const menuIntent=s=>/меню|корзин|список покупок|купить на|приготовить.*(?:есть|из)|бюджет/i.test(s);
 function textFood(s){
  const t=s.toLowerCase();
  if(!/съел|поел|обедал|ужинал|завтракал|перекусил|съела/.test(t)||/[?]|хочу|завтра |бы |не ел|не съел|если|друг|он |она |планирую/.test(t))return [];
@@ -196,22 +198,17 @@ function localCoach(text,answer){
  p.messages.push({date,mine:true,text,local:true},{date,id:uid(),text:answer,local:true});draft='';done();jump()
 }
 function submitReef(){
+ stopReading();
  if(voicePending||pending)return toast('Дождись ответа или заверши запись');
  const text=draft.trim();
  if(!text&&!attachment)return toast('Напиши сообщение или выбери файл');
  if(/(?:gk|sk)-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{25,}/.test(text))return toast('Введи ключ только в профиле');
- if(attachment||medical||coachDraft)return prepare();
+ if(!attachment&&noteIntent.test(text))return noteFromChat(text);
+  if(attachment||medical||coachDraft)return prepare();
+  if(reminderIntent.test(text))return reminderFromChat(text);
  if(command(text))return;
  const macros=simpleMacros(text);
  if(macros)return macroReply(text,macros);
- const topic=lessonTopic(text),time=text.match(/(?:^|\s)([01]?\d|2[0-3]):([0-5]\d)/);
- if(/^напомни/i.test(text)&&time){
-  const s=/завтра/i.test(text)?shift(today(),1):today();
-  const when=time[1].padStart(2,'0')+':'+time[2];
-  if(topic)return taskEditor({kind:'duo',time:when,day:s,mins:duration(text)||10,subject:topic,title:topicInfo[topic][0],detail:'Один урок в Duolingo',remind:true,chatText:text});
-  const title=text.replace(/^напомни(?: мне)?\s+/i,'').replace(/(сегодня|завтра|(?:в )?\d\d?:\d\d)/gi,'').trim();
-  return taskEditor({kind:'other',title,time:when,day:s,mins:duration(text)||10,remind:true,chatText:text})
- }
  if(eventForm())return;
  if(/^\/план(?:\s|$)/i.test(text)){
   draft='';startWizard();readPriorities(text);return
@@ -219,11 +216,14 @@ function submitReef(){
  if(/^(?:\/меню|меню|корзина)$/i.test(text)){draft='';go('kitchen');return}
  if(menuIntent(text)){
   if(activeAccount())return prepare();
-  return sheet('Меню и корзина',note('Для индивидуальных рецептов подключи модель. Без сети я могу пересчитать пример по твоим ценам или собрать корзину вручную.')+
-    btn('sampleMenu','Пример на 500 ₽','action full')+btn('go:kitchen','Моё меню','full')+btn('aiSettings','Подключить ИИ','full outline'))
+  if(mealWish.test(text)||/(?:на (?:весь )?день|дневное меню|на сутки)/i.test(text))return mealIdeas();
+  return sheet('Меню и корзина',note('Подберу блюда из 15 рецептов на телефоне. Проверь продукты, ограничения и цены. Для других рецептов можно подключить модель.')+
+    btn('mealIdeas','Идеи из моих продуктов','action full')+btn('sampleMenu','Пример на 500 ₽','outline full')+btn('go:kitchen','Моё меню','full')+btn('aiSettings','Подключить ИИ','full outline'))
  }
  if(!p.noLocal){
-  const food=textFood(text);
+  const what=summaryIntent(text);
+   if(what)return answerHere(text,what);
+   const food=textFood(text);
   if(food.length)return showReview(text,food);
   if(/(?:^|\s)0+(?:[,.]0+)?\s*(?:затяж|сигарет|сеанс|банк|мл)|ноль (?:сигарет|затяж)/i.test(text)&&!parseText(text).length)
    return localCoach(text,'Запись об употреблении не добавил. Если хочешь отметить день без привычки, выбери её в трекере.');
@@ -236,7 +236,8 @@ function submitReef(){
 }
 function reefChatClick(act,id,n){
  switch(act){
- case 'chatTools':chatExtras();break;
+ case 'summary':openSummary(id);break;
+  case 'chatTools':chatExtras();break;
  case 'directAI':hide();coachDraft=true;prepare();break;
   case 'clearCoach':coachDraft=false;render();$('draft')?.focus();break;
  case 'chatPlan':startWizard(date);break;

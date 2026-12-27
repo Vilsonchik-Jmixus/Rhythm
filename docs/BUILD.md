@@ -34,6 +34,13 @@ java -cp build/tests fit.ritm.daily.VaultTest
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node test.cjs
+node tests/everyday.cjs
+node tests/tour.cjs
+node tests/kitchen.cjs
+node tests/daymenu.cjs
+node tests/activities.cjs
+node tests/transfer.cjs
+node tests/pause.cjs
 node tests/layout.cjs
 ```
 
@@ -54,12 +61,14 @@ node tests/layout.cjs
 | Файлы | Задачи |
 | --- | --- |
 | `Main.java`, `LocalAssets.java` | Android, локальный интерфейс WebView, защищённое хранилище, системные диалоги |
-| `Connections.java`, `Voice.java` | Привязка ключа к сервису, запись и запрос распознавания |
+| `Connections.java`, `Voice.java`, `ReefSpeech.java` | Привязка ключа к сервису, диктовка и воспроизведение выбранного ответа |
 | `NoticeTime.java`, `Watch.java` | Расписание по местному времени, Health Connect |
 | `Updater.java`, `Vault.java` | Доставка обновлений, перенос зашифрованных копий |
 | `assets/index.html`, `assets/boot.js` | Порядок загрузки, миграция данных и запуск |
 | `assets/rhythm.js`, `assets/rhythm.css` | Навигация, визуальная система и реакции Рифа |
-| `assets/planner.js`, `assets/study.js` | Знакомство, план, уроки, таймер |
+| `assets/tour.js`, `assets/availability.js`, `assets/planner.js` | Экскурсия, знакомство, свободные окна и план |
+| `assets/study.js`, `assets/projects.js` | Учёба и шаги по проектам |
+| `assets/transfer.js`, `assets/pause.js` | Восстановление профиля и поддержка при тяге |
 | `assets/daybook.js`, `assets/insights.js` | Трекеры, заметки и недельный обзор |
 | `assets/kitchen.js`, `assets/meals.css` | Пересчёт порций, меню и стоимость покупок |
-| `assets/chat.js`, `assets/reef-chat.js`, `assets/connections.js` | Локальные команды, предпросмотр записей, модели |
+| `assets/chat.js`, `assets/reef-chat.js`, `assets/local-coach.js`, `assets/reading.js`, `assets/connections.js` | Локальные команды, предпросмотр записей, модели |

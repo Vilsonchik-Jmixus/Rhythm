@@ -67,7 +67,8 @@ function applyEvents(items,sourceDate){
   let d=day(s),type=a.type,x=a.amount,label='',change={s,type,id:uid()};
   let k=type.startsWith('clean')?type.slice(5).toLowerCase():type==='craving'?'vape':type;
   if(Object.hasOwnProperty.call(kinds,k)){
-   let h=habitBy(k);change.h=h?.id;change.prev=h?d.habits[h.id]:null;
+   if(!type.startsWith('clean')&&type!=='craving'&&(!x||!(k==='vape'&&a.unit==='ml')&&!Number.isInteger(x)))continue;
+   let h=ensureHabit(k);change.h=h?.id;change.prev=h?d.habits[h.id]:null;
    if(type.startsWith('clean')){
     if(!h||consumed(d,k)||d.habits[h.id]==='yes')continue;
     d.habits[h.id]='yes';label=h.name
@@ -110,7 +111,7 @@ function applyEvents(items,sourceDate){
  return {changes,labels}
 }
 function undoEvents(id){
- let m=p.messages.find(m=>m.id===id);if(!m?.changes)return;
+ let m=p.messages.find(m=>m.id===id&&m.date===date);if(!m?.changes?.length)return;
  for(let a of m.changes.slice().reverse()){
   let d=day(a.s);
   if(a.type==='duration'){let item=d.moves.find(x=>x.id===a.id);if(item&&item.minutes===a.after)item.minutes=a.prev}
@@ -148,8 +149,12 @@ function localEntry(text,items){
 function sendOrLog(){
  if(pending)return toast('Дождись ответа');
  if(attachment||medical||p.noLocal||/профил/i.test(draft))return prepare();
- let text=draft.trim(),last=p.messages[p.messages.length-1],lower=text.toLowerCase();
- if(/^(?:отмени|отмена|отмени последнюю запись)[.!]?$/i.test(text)&&last?.changes?.length)return undoEvents(last.id);
+ let text=draft.trim(),last=p.messages.slice().reverse().find(m=>m.date===date),lower=text.toLowerCase();
+ if(/^(?:отмени|отмена|отмени последнюю запись)[.!]?$/i.test(text)){
+  draft='';transcript=false;
+  if(!last?.changes?.length)return localCoach(text,'На выбранный день нет последней записи для отмены. Если нужна предыдущая запись, найди её в переписке и нажми «Отменить запись».');
+  return undoEvents(last.id)
+ }
  if(last?.date===date&&last.question&&/^(?:энергетик|алкоголь|пиво|вино|воду|вода|виски)(?:\s|$)/i.test(text)){
   let answer=parseText('выпил '+text);if(answer.length)return localEntry(text,answer.map(x=>({...x,when:last.question})))
  }
@@ -209,7 +214,7 @@ function autoResponse(token,text){
  if(text&&q.id===p?.id&&p.coachAI&&p.messages.includes(q.msg)){q.msg.text=text;save();if(tab==='chat'&&!draft)render()}
  return true
 }
-function checkCoach(){if(needsSetup()||planner||!$('writeProblem')?.hidden)return;
+function checkCoach(){if(needsSetup()||tour||planner||!$('writeProblem')?.hidden)return;
  if(!p||!isToday()||!p.dialogue||document.hidden||!$('shade').hidden||(typeof Ritm.active==='function'&&!Ritm.active()))return;
  let d=new Date(),now=d.toTimeString().slice(0,5);
  if(inQuiet(now))return;
@@ -245,4 +250,4 @@ function coachAct(act,id,n){
 }
 setInterval(checkCoach,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkCoach()});
-window.resumed=()=>{checkLesson();checkCoach();if(p?.autoBalance)refreshBalance(true);if(p?.autoWatch)readWatch(today(),true)};
+window.resumed=()=>{checkLesson();offerTour();checkCoach();if(p?.autoBalance)refreshBalance(true);if(p?.autoWatch)readWatch(today(),true)};

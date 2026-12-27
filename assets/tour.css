@@ -1,0 +1,43 @@
+
+/* A short guide attached to the real interface, never a fake screen. */
+.in-tour{overflow:hidden;overscroll-behavior:none}
+#tour{position:fixed;inset:0;z-index:16;overflow:hidden;isolation:isolate;overscroll-behavior:none}
+#tourSpot{position:absolute;box-sizing:border-box;border:2px solid #65efd7;
+ box-shadow:0 0 0 110vmax #02050bcc,0 0 22px #41e4ce57;pointer-events:none}
+#tourCard{position:absolute;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 28px));
+ padding:12px 18px 18px;overflow:auto;border:1px solid #323b50;border-radius:26px;
+ background:radial-gradient(ellipse at 98% 43%,#163038,transparent 58%),#161b26;
+ box-shadow:0 14px 60px #0007;overscroll-behavior:contain}
+.tour-line{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.tour-line .overline{color:var(--aqua);white-space:nowrap;letter-spacing:.07em;font-size:12px}
+.tour-dots{display:flex;gap:4px;align-items:center;flex:1}
+.tour-dots i{width:5px;height:5px;border-radius:20px;background:#485369}
+.tour-dots .past{background:#228e84}
+.tour-dots .current{background:var(--aqua);width:15px}
+.tour-line button{font-weight:600;min-height:44px}
+.tour-line .ghost{white-space:nowrap;flex-shrink:0;font-size:14px;color:#c5cee0;padding:6px 5px}
+.tour-copy{display:flex;align-items:center;margin:3px 0 16px;gap:6px}
+.tour-copy h2{color:var(--cream);font:800 clamp(19px,5.3vw,23px)/1.2 var(--font);letter-spacing:-.4px;margin:0 0 9px}
+.tour-copy p{color:#d8deee;font:400 15px/1.42 Golos,sans-serif;margin:0}
+.tour-copy .tour-pet{width:27%;margin-right:-6px}
+.tour-line.actions button{min-height:48px;border-radius:30px}
+.tour-line [data-tour=back]{width:49px;flex:none}
+.tour-line [data-tour=next]{display:flex;justify-content:center;align-items:center;gap:6px;font-size:16px;font-weight:650}
+.tour-line [data-tour=next] svg{width:17px}
+#tourTitle:focus,#sheetTitle:focus{outline:none}
+@media(max-width:350px),(max-height:620px){
+ #tourCard{padding:7px 15px 15px}
+ .tour-copy p{font-size:14px}
+ .tour-copy .tour-pet{width:23%}
+ .tour-line{gap:7px}
+}
+@media(max-height:460px){
+ #tourCard{padding:5px 13px 10px}
+ .tour-copy .tour-pet,.tour-dots{display:none}
+ .tour-copy{margin:0 0 10px}
+ .tour-copy h2{font-size:18px;margin-bottom:4px}
+ .tour-line.actions button{min-height:42px}
+}
+@media(max-width:365px){.tour-dots{display:none}}
+@media(max-width:340px){.tour-line .overline{letter-spacing:0;font-size:11px}}
+@media(max-height:360px){#tourCard{width:min(510px,calc(100% - 24px));padding:2px 14px 9px}.tour-copy{margin-bottom:5px}}

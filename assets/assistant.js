@@ -32,7 +32,10 @@ function resizeDraft(){
 }
 function route(){
  if(!$('route'))return;
- $('route').textContent=pending?'Жду ответ от '+pending.source+'…':attachment?'Вложение · проверь перед отправкой':medical?'Вопрос о здоровье · отправка после проверки':!coachDraft&&(!draft.trim()||simpleMacros(draft)||/^напомни|^\/(?:план|неделя|дневник|привычки|таймер|меню)/i.test(draft)||!p.noLocal&&(parseText(draft).length||textFood(draft).length))?'Записи на телефоне · ИИ по запросу':Ritm.connected(p.id)?'К модели после подтверждения':'Для вопросов подключи ключ в профиле'
+ const text=draft.trim();
+ const here=!coachDraft&&(!text||simpleMacros(text)||reminderIntent.test(text)||/^\/(?:план|неделя|дневник|привычки|таймер|меню)/i.test(text)||
+  !p.noLocal&&(summaryIntent(text)||parseText(text).length||textFood(text).length)||!Ritm.connected(p.id)&&menuIntent(text));
+ $('route').textContent=pending?'Жду ответ от '+pending.source+'…':attachment?'Вложение · проверь перед отправкой':noteIntent.test(text)?'Личная заметка · только на телефоне':medical?'Вопрос о здоровье · отправка после проверки':here?'Записи на телефоне · ИИ по запросу':Ritm.connected(p.id)?'К модели после подтверждения':'Для вопросов подключи ключ в профиле'
 }
 function chatLayout(){
  $('shell').classList.toggle('talk',!!p&&tab==='chat');
@@ -51,22 +54,22 @@ function shortPlan(){
   let s=shift(today(),i);
   for(let r of p.reminders.filter(x=>[8,9,4].includes(x.type)&&x.on)){
    let when=new Date(s+'T'+r.time);
-   if(when<=now||!r.days.includes(String(when.getDay()||7))||inQuiet(r.time)||p.initiated?.[s+'-'+r.type])continue;
+   if(when<=now||s===today()&&r.type===9&&skipNoon()||!r.days.includes(String(when.getDay()||7))||inQuiet(r.time)||p.initiated?.[s+'-'+r.type])continue;
    found.push({when,t:(i===0?'Сегодня':i===1?'Завтра':stamp(s))+' в '+r.time+' · '+remNames[r.type]})
   }
  }
  return found.sort((a,b)=>a.when-b.when)[0]?.t||'В тихие часы вопросы не приходят'
 }
 function schedulePanel(){
- sheet('Инициатива',`<div class="hero"><small>Следующий вопрос по плану</small><h3>${shortPlan()}</h3>${note(Ritm.allowed()?'Android может задержать уведомление.':'Разреши уведомления, чтобы видеть вопросы вне чата.')}</div>`+
+ sheet('Вопросы Рифа',`<div class="hero"><small>Следующий вопрос по плану</small><h3>${shortPlan()}</h3>${note(Ritm.allowed()?'Android может задержать уведомление.':'Разреши уведомления, чтобы видеть вопросы вне чата.')}</div>`+
  [8,9,4].map(i=>{let r=p.reminders.find(x=>x.type===i);return row('clock',remNames[i],r.on?r.time+' · '+[...r.days].map(n=>week[n-1]).join(' '):'Выключено',icon('alarm:'+p.reminders.indexOf(r),'arrow','Время и дни'))}).join('')+
  btn('coachOn','Включить все три','action full')+btn('coachOff','Отключить вопросы','full ghost')+
  form('topics',`<label>О чём спрашивать днём<select name="topic">${[['study','Учёба'],['walk','Движение'],['mood','Самочувствие']].map(([id,n])=>`<option value="${id}" ${p.topic===id?'selected':''}>${n}</option>`).join('')}</select></label>
- <label class="row"><input name="skip" type="checkbox" ${p.skipDone?'checked':''}>Пропускать дневной вопрос, когда дело сделано</label>`+note('Для учёбы учитываются цели в минутах, для движения — запись занятия, для самочувствия — отметка настроения. Утром и вечером остаются общие вопросы.'),'Сохранить тему')+
+ <label class="row"><input name="skip" type="checkbox" ${p.skipDone?'checked':''}>Пропускать дневной вопрос, когда дело сделано</label>`+note('Для учёбы учитываются пройденный урок или цели в минутах, для движения — запись занятия, для самочувствия — отметка настроения. Утром и вечером остаются общие вопросы.'),'Сохранить тему')+
  btn('demoCoach','Пример вопроса сейчас','full')+btn('alerts','Уведомления и тихие часы','full')+
  `<h2>Как формируется вопрос</h2>`+note('Обычно вопрос выбирается на телефоне. В течение трёх часов после сигнала при открытии чата доступен последний вопрос. Персонализация через ИИ добавляет до трёх платных запросов в день при активном приложении. Передаются период дня, выбранная тема, минуты движения, английского и программирования, число выполненных привычек. Без записей здоровья и переписки.')+
  btn('toggleGPT',p.coachAI?'Отключить персонализацию':'Подключить ИИ для вопросов','outline full'))
 }
 function skipNoon(){
- let d=day(today());return !!p.skipDone&&(p.topic==='walk'?training(d)>0:p.topic==='mood'?!!d.mood:p.studies.length>0&&p.studies.every(h=>(d.study[h.id]||0)>=h.goal))
+ let d=day(today());return !!p.skipDone&&(p.topic==='walk'?training(d)>0:p.topic==='mood'?!!d.mood:(calendarTasks(today()).some(t=>t.kind==='duo'&&t.state==='done')||p.studies.length>0&&p.studies.every(h=>(d.study[h.id]||0)>=h.goal)))
 }

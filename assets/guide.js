@@ -11,13 +11,19 @@ function currentProfile(){
 }
 function profileForm(id){
  let m=p.messages.find(x=>x.id===id&&id),v=currentProfile(),updates=m?.profile||{};
- sheet(m?'Проверить изменения':'Мои данные',note('Изменения сохранятся только в текущем профиле. Вес относится к сегодняшнему дню. Уведомления включаются отдельно.')+form('profileEdit',Object.entries(setupFields).map(([k,[title,min,max]])=>{
+ sheet(m?'Проверить изменения':'Мои данные',note('Изменения сохранятся только в текущем профиле. Вес относится к сегодняшнему дню. Уведомления включаются отдельно.')+form('profileEdit',(m?'':fld('nickname','Имя или псевдоним',p.name,'text','required maxlength="64" autocomplete="off"'))+Object.entries(setupFields).map(([k,[title,min,max]])=>{
  let x=updates[k],prev=v[k]??'';
  if(typeof x!=='string'&&typeof x!=='number'||!String(x).trim()||max&&!(+x>=min&&+x<=max)||min&&!max&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(x))x=prev;
  return (String(prev)!==String(x)?`<strong>Было · ${esc(prev||'не задано')}</strong>`:'')+fld(k,title,x,max?'number':min?'time':'text',max?`min="${min}" max="${max}" step="0.1"`:'maxlength=200')
  }).join('')+`<input type="hidden" name="proposalId" value="${esc(id||'')}">`,'Сохранить профиль'))
 }
 function storeProfile(r){
+ if(r.nickname!=null){
+  const name=r.nickname.trim();
+  if(!name)return toast('Укажи имя профиля');
+  if(db.users.some(other=>other!==p&&other.name.toLowerCase()===name.toLowerCase()))return toast('Такой профиль уже есть');
+  p.name=name
+ }
  p.body??={};
  for(let k of ['age','height','weight'])p.body[k]=r[k];
  if(r.weight)day(today()).weight=+r.weight;else delete day(today()).weight;
@@ -43,7 +49,7 @@ function guide(i=0){
  `<div class="row">${i?btn('guide:'+(i-1),'Назад','flex'):btn('hide','Пропустить','flex')}${i===4?btn('hide','Готово','action flex'):btn('guide:'+(i+1),'Дальше','action flex')}</div>`+btn('demo','Демо для скриншота','outline full')+note('В демо видны вымышленные записи. Не вводи личные данные.'))
 }
 function firstGuide(){
- if(p&&!needsSetup()&&!p.guide21&&!window.demoMode){p.guide21=true;save();guide()}
+ offerTour()
 }
 function profileDraft(){
  if(!Ritm.connected(p.id))return settings();

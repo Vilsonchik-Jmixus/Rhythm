@@ -54,7 +54,7 @@ async function test(browser,width,height){
   await show('study');await click('studyCoach');await verify('practice');await close()
   await click('minutes:music');await verify('study-duration');await close()
   await show('today')
-  const sheets=['alerts','sleepPanel','note','meal','quit:vape','mood','waterPanel','week','reefSettings','duo','addPlan','aiSettings','coaching','menuAI','body','learn']
+  const sheets=['alerts','sleepPanel','note','meal','quit:vape','mood','waterPanel','week','reefSettings','duo','addPlan','aiSettings','coaching','menuAI','body','learn','projectList','projectNew','mealIdeas','habitPicker']
   for(const act of sheets){
    await page.evaluate(act=>{
     const temp=document.createElement('button')
@@ -71,7 +71,7 @@ async function test(browser,width,height){
 }
 ;(async()=>{
  const b=await launch()
- try{for(const dims of [[320,627],[390,792],[480,882],[1280,900]])await test(b,...dims)}
+ try{for(const dims of [[320,627],[390,792],[480,882],[740,390],[1280,900]])await test(b,...dims)}
  finally{await b.close()}
  console.log(count+' screen-width checks')
  if(issues.length){console.log(JSON.stringify(issues,null,1));process.exitCode=1}

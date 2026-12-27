@@ -23,6 +23,7 @@ function recalculate(){
  const plan=estimatePlan(p.body);p.target=plan?.kcal||0;p.macros=plan?.grams||[];p.autoPlan=!!plan
 }
 function voiceInput(){
+ stopReading();
  if(!Ritm.transcribe||p.androidSpeech)return dictate();
  if(voicePending?.active)return Ritm.finishVoice();
  if(voicePending)return toast('Дождись расшифровки');

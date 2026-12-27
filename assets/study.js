@@ -23,12 +23,15 @@ function study(){
      ${btn('minutes:'+h.id,mins?'Изменить время':'Внести время','study-time')}</div>
    </div>`
  }).join('');
- const next=p.studies.find(h=>(times[h.id]||0)<h.goal);
+ const lessons=calendarTasks(date).filter(t=>t.kind==='duo'&&t.state!=='skip');
+ const picked=lessons.find(t=>t.state==='todo'&&t.subject)||lessons.find(t=>t.subject);
+ const progress=lessons.length?'Уроков пройдено · '+lessons.filter(t=>t.state==='done').length+' из '+lessons.length:p.studies.length?'Целей выполнено · '+completed+' из '+p.studies.length:'Время занятий';
+ const next=picked?.subject||p.studies.find(h=>(times[h.id]||0)<h.goal)?.id||Object.keys(times)[0];
  const timer=p.focus?
    `<h3>${esc(focusTitle())}</h3>
    <div id="clock" class="big"></div>${btn('focusPanel','Управление таймером','full')}${btn('finish','Завершить и записать','full action')}${btn('cancelFocus','Отменить таймер','ghost full')}`:
    isToday()&&allTopics.length?form('focus',`<div class="study-fields">
-     <label>Предмет<select name="topic">${allTopics.map(([id,title])=>choose(id,title,next?.id)).join('')}</select></label>
+     <label>Предмет<select name="topic">${allTopics.map(([id,title])=>choose(id,title,next)).join('')}</select></label>
      ${fld('duration','Минут',25,'number','required min=1 max=240')}</div>`,'Запустить таймер'):'';
  return `<section class="study-page">
    ${rows(selectionRow('duo','headphones','Duolingo','Английский, математика, шахматы, музыка','purple'))}
@@ -36,14 +39,15 @@ function study(){
    <div class="hero">
      <div class="split wrap"><div><small>${isToday()?'Сегодня':stamp(date)}</small>
      <div><span class="big">${fmt(weekData[6].minutes)}</span> мин</div>
-     <small>Целей выполнено · ${completed}/${p.studies.length}</small></div>
+     <small>${progress}</small></div>
      <div class="study-bars" aria-label="Последние семь дней">${graph}</div></div>
      ${timer?'<div class="study-timer">'+timer+'</div>':''}
    </div>
-   ${btn('learn',ic('book')+'<span class="flex">Практика дня<small>Слова, тесты и задачи по коду</small></span>'+ic('arrow'),'study-practice')}
+   ${rows(selectionRow('learn','book','Практика дня','Слова, мини-тест и задача по коду')+
+    selectionRow('projectList','code','Мои проекты','Шаги, таймер и идеи для практики','purple'))}
    <div class="split study-heading"><h2>Предметы</h2>${btn('newStudy','+ Добавить','ghost')}</div>
-   ${topics?card(topics):note('Добавь предмет, чтобы задать цель на день и запустить таймер.')}
-   ${optional.length?miniTitle('Без цели по времени')+rows(optional.map(([id,title])=>selectionRow('minutes:'+id,topicInfo[id]?.[1]||'book',title,times[id]!=null?fmt(+times[id])+' мин · Изменить':'Записать время','purple')).join('')):''}
+   ${topics?card(topics):note('Можно просто отмечать время или добавить свою цель.')}
+   ${optional.length?(topics?miniTitle('Без цели по времени'):'')+rows(optional.map(([id,title])=>selectionRow('minutes:'+id,topicInfo[id]?.[1]||'book',title,times[id]!=null?fmt(+times[id])+' мин · Изменить':'Записать время','purple')).join('')):''}
    ${btn('studyCoach','Попросить Рифа о практике','full outline')}
    <h2>Напоминания</h2>${note('Риф может напоминать о выборе предмета в дни, когда урок ещё не запланирован. После выбора он напомнит о самом уроке в назначенное время.')}${card(p.reminders.map((r,i)=>[19,2,3].includes(r.type)?row('bell',remNames[r.type],r.on?r.time+' · '+[...r.days].map(n=>week[n-1]).join(' '):'Выключено',icon('alarm:'+i,'arrow','Настроить · '+remNames[r.type])):'').join(''))}
  </section>`

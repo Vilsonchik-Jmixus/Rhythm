@@ -2,7 +2,7 @@
 const kinds={vape:'Вейп',smoke:'Сигареты',drink:'Энергетики',alcohol:'Алкоголь'},units={sessions:'сеансов',puffs:'затяжек',ml:'мл',cigs:'сигарет',cans:'банок',servings:'эпизодов'},
  modeKey=k=>k==='vape'?(p.vapeMode||'sessions'):k==='drink'?'cans':k==='alcohol'?'servings':'cigs',
  habitBy=k=>p.habits.find(h=>h.tag===k),
- validDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&iso(new Date(s+'T12:00'))===s,
+ validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(+new Date(s+'T12:00'))&&iso(new Date(s+'T12:00'))===s,
  dates=()=>Object.keys(p.days).filter(s=>s<=date).sort(),
  timestamp=()=>date+'T'+new Date().toTimeString().slice(0,5),
  navButton=(a,k,t)=>btn(a,ic(k)+`<span>${t}</span>`,'tile'),
@@ -14,7 +14,7 @@ function upgrade(u){
  upgradeRhythm(u);
  for(let [tag,name] of Object.entries({vape:'Без вейпа',smoke:'Без сигарет',drink:'Без энергетиков',alcohol:'Без алкоголя'})){
   let h=u.habits.find(h=>h.name===name);if(h)h.tag=tag;
-  if(!u.v2&&!h&&['alcohol','vape'].includes(tag))u.habits.unshift({name,id:uid(),tag})
+  if(!u.v2&&!u.personal&&!h&&['alcohol','vape'].includes(tag))u.habits.unshift({name,id:uid(),tag})
  }
  if(!u.v2){
   for(let [type,time,days] of [[8,'08:30','1234567'],[9,'14:00','1234567'],[10,'10:00','7']])u.reminders.push({type,time,days,on:false});
@@ -42,25 +42,27 @@ function quit(k){
  quitMode=k;
  let d=day(),unit=modeKey(k),b=p.bases[unit]||{},stats=money(k),items=events(d,k),entries=dates().flatMap(s=>events(p.days[s],k)).filter(e=>e.n>0).sort((a,b)=>b.at.localeCompare(a.at)),last=entries[0]?.at,
  count=streak(d=>cleanDay(d,k),d=>consumed(d,k)||d.habits?.[habitBy(k)?.id]==='no'),elapsed=last?Math.floor(((isToday()?Date.now():+new Date(date+'T23:59'))-new Date(last))/60000):null;
- sheet('Привычки · '+stamp(date),`<div class="groupTitle">Что отслеживаем</div><div class="pills habitsMenu">${Object.keys(kinds).map(key=>btn('quit:'+key,kinds[key],key===k?'selected':'')).join('')}</div>`+
+ const urgeText=isToday()?{vape:'Тянет парить',drink:'Хочется энергетик',alcohol:'Тяга к алкоголю',smoke:'Хочу закурить'}[k]:'Отметить тягу';
+ sheet('Привычки · '+stamp(date),`<div class="pills habitsMenu" role="group" aria-label="Что отслеживаем">${Object.keys(kinds).map(key=>btn('quit:'+key,kinds[key],key===k?'selected':'')).join('')}</div>`+
+ (date<=today()?btn('urge',ic('wave')+' '+urgeText,'action full row center'):'')+
  (k==='vape'?`<div class="unitPanel"><div class="groupTitle">Как считать вейп</div><div class="pills unitsMenu">${['sessions','puffs','ml'].map((u,i)=>btn('unit:'+u,['Сеансы','Затяжки','мл'][i],u===unit?'selected':'')).join('')}</div><small>Каждая единица считается отдельно.</small></div>`:'')+
  `<div class="hero">${note('За день · '+units[unit])}<div class="big">${fmt(sum(items.filter(e=>e.unit===unit),'n'))}</div>${note([...new Set(items.filter(x=>x.n>0&&x.unit!==unit).map(x=>x.unit))].map(u=>'Ещё · '+quantity(sum(items.filter(x=>x.unit===u),'n'),u)).join(' · '))}${note('Дней подряд без употребления · '+count)}${last?note('От последней записи · '+Math.max(0,Math.floor(elapsed/1440))+' дн. '+Math.max(0,Math.floor(elapsed/60)%24)+' ч '+Math.max(0,elapsed%60)+' мин'):note('Последнее употребление ещё не отмечено')}</div>`+
- `<div class="row">${btn('one','+ '+(unit==='ml'?'0,1 мл':'1'),'action flex')}${btn('consume','Подробнее','flex')}</div>`+
- (!consumed(d,k)&&habitBy(k)?btn('clean',cleanDay(d,k)?'✓ День без употребления':'Отметить день без употребления','full outline'):'')+
- btn('urge',k==='vape'?'Тянет парить':k==='drink'?'Хочется энергетик':k==='alcohol'?'Тяга к алкоголю':'Хочу закурить','full')+
+ (date<=today()?`<div class="row">${btn('one','+ '+quantity(unit==='ml'?.1:1,unit),'flex')}${btn('consume','Время и расход','flex')}</div>`:'')+
+ (date<=today()&&!consumed(d,k)?btn('clean',cleanDay(d,k)?'✓ День без · Снять отметку':'Отметить день без употребления','full outline'):'')+
  (items.length?'<h2>Записи дня</h2>':'')+
- items.slice().reverse().map(e=>row(e.n?'clock':'health',e.n?quantity(e.n,e.unit):e.urge?'Тяга · '+e.urge+(typeof e.urge==='number'?'/10':''):'Покупка',esc(e.at.slice(11))+' '+esc(e.note||'')+(e.paid?' · '+fmt(e.paid)+' ₽':''),icon('delUse:'+e.id,'x','Удалить'))).join('')+
+ items.slice().reverse().map(e=>row(e.n?'clock':'health',e.n?quantity(e.n,e.unit):e.urge?urgeEntryLabel(e):'Покупка',esc(e.at.slice(11))+' '+esc(e.note||'')+(e.paid?' · '+fmt(e.paid)+' ₽':''),icon('delUse:'+e.id,'x','Удалить'))).join('')+
  habitBreakdown(k)+
  `<h2>Статистика</h2>${note('Фактические расходы по записям · '+fmt(stats.spent)+' ₽')}`+
  (b.normal?`<b>${stats.saved>=0?'Меньше обычного':'Больше обычного'} · ${fmt(Math.abs(stats.saved))} ${units[unit]}</b>${note('Оценка экономии · '+fmt(stats.cash)+' ₽ за отмеченные дни ('+stats.days+'). Неполный день может исказить результат.')}`:'')+
  `<details><summary>Обычный расход до отказа</summary>${form('baseUsage',num('normal',units[unit]+' в день',b.normal,100000,.1)+num('price','Обычно трачу в день, ₽',b.price,100000))}</details>`+
  `<details><summary>История за 7 дней</summary>${Array.from({length:7},(_,i)=>{let s=shift(date,-i),x=events(getDay(s),k);return row('bars',stamp(s),[...new Set(x.filter(e=>e.n).map(e=>e.unit))].map(u=>fmt(sum(x.filter(e=>e.unit===u),'n'))+' '+units[u]).join(' · ')||(cleanDay(getDay(s),k)?'Без употребления':'Нет данных'),`Тяга ${x.filter(e=>e.urge).length}`)}).join('')}</details>`)
 }
-function logUse(n,note='',paid=0,urge=0,at=timestamp()){
- let d=day(),h=habitBy(quitMode);
- (d.uses??=[]).push({id:uid(),kind:quitMode,unit:modeKey(quitMode),n,note,paid,urge,at});
+function logUse(n,note='',paid=0,urge=0,at=timestamp(),pause){
+ let d=day(),h=ensureHabit(quitMode);
+ (d.uses??=[]).push({id:uid(),kind:quitMode,unit:modeKey(quitMode),n,note,paid,urge,at,pause});
  if(n&&h)d.habits[h.id]='no';
- save();render();quit(quitMode)
+ if(!save())return false;
+ render();quit(quitMode);return true
 }
 function promptChat(text,healthMode=false){
  if((draft||attachment)&&!confirm('Заменить черновик и убрать вложение?'))return;
@@ -116,9 +118,8 @@ function learn(){
  `<h2>Задача дня · ${esc(lang)}</h2><p>${esc(task)}</p>`+
  form('solution',`<label>Твоё решение<textarea rows="5" name="code" spellcheck="false" maxlength=3000 required>${esc(d.code)}</textarea></label>`,'Сохранить решение')+
  (d.code?btn('reviewCode','Проверить с ИИ и разобрать ошибки','outline full')+btn('codeTask',d.task?'✓ Выполнено':'Отметить выполнение','full'):'')+
- `<h2>Учебные проекты</h2>`+projects.map((t,j)=>row('code',t,p.projects?.[j]?'Готово':'В планах',btn('project:'+j,p.projects?.[j]?ic('ok'):ic('plus'),'icon'))).join('')+
  `<details><summary>Уровень и язык программирования</summary>${form('learning',fld('level','Английский',level,'text','required maxlength=15')+fld('language','Программирование',lang,'text','required maxlength=32'))}</details>`+
- note('Время отмечай в «Целях». Для диалога с продолжением включай отправку контекста перед запросом.'))
+ note('Время отмечай в «Учёбе». Для диалога с продолжением включай отправку контекста перед запросом.'))
 }
 function quiz(n){
  currentWord=n;
@@ -174,40 +175,11 @@ window.watchResult=(token,val)=>{
  let q=syncReq;if(!q||q.token!==token||q.id!==p?.id)return;
  let data=val&&val!=='old'?JSON.parse(val):{};
  if(Object.keys(data).length){
- day(q.s).watch=data;save();if($('syncState'))sync();else if(!q.auto||['sport','health'].includes(tab)&&!document.activeElement.matches('input,textarea'))render()
+ day(q.s).watch=data;save();if($('syncState'))sync();else if(!tour&&zHidden()&&(!q.auto||['today','journal','sport','health'].includes(tab)&&!document.activeElement.matches('input,textarea')))render()
  }else if(!q.auto&&$('syncState'))$('syncState').textContent=val==='old'?'Нужен Android 14 или новее.':'Нет записей или доступа за этот день. Проверь Health Connect.'
 };
 
 
-function backup(restore){
- sheet(restore?'Восстановить копию':'Защитить копию',note(restore?'Выбери только свою копию .ritm. Будет создан отдельный профиль, текущие данные сохранятся.':'Включены записи, чаты и фото текущего профиля. API-ключ остаётся на телефоне. Без пароля копию восстановить нельзя.')+
- form(restore?'recover':'backupForm',fld('password','Пароль от 10 символов','','password','required minlength=10 maxlength=256 autocomplete="new-password"')+(restore?'':fld('confirm','Повтори пароль','','password','required minlength=10 maxlength=256 autocomplete="new-password"')),restore?'Выбрать файл':'Выбрать место сохранения'))
-}
-window.transferResult=(id,val)=>{
- if(id!==p?.id||val==='cancel')return;
- if(val==='ok')return toast('Зашифрованная копия сохранена');
- if(val==='busy')return toast('Дождись окончания операции');
- try{
-  let u=JSON.parse(val);
-  if(!u.v2||typeof u.name!=='string'||!Array.isArray(u.habits)||!Array.isArray(u.studies)||!Array.isArray(u.messages)||!Array.isArray(u.reminders)||!Array.isArray(u.labs)||!Array.isArray(u.visits)||!Object.keys(u.days).every(validDate))throw Error();
-  const inspect=(v,k='')=>{
-   if(v&&typeof v==='object'){
-    for(let [a,b] of Object.entries(v)){
-     if(['__proto__','prototype','constructor'].includes(a)||/[<>"'&]/.test(a))throw Error();
-     inspect(b,a)
-    }
-   }else if(typeof v==='string'){
-    if(['id','snap'].includes(k)&&!/^[a-z0-9]{2,40}$/.test(v))throw Error();
-    if(!['name','note','title','text','info','journal','therapy','code','intent','memory','exercise','detail','result','memo','work','label','prompt','recipe','shop','origin','source','language','level','ref','unit','value'].includes(k)&&/[<>"'&]/.test(v))throw Error();
-   }
-  };
-  inspect(u);
-  if(!confirm('Восстановить «'+u.name+'» как отдельный профиль?')){for(let d of Object.values(u.days))if(d.snap)Ritm.erasePhoto(d.snap);return}
-  u.id=uid();u.name=u.name+' · копия '+u.id.slice(-4);delete u.focus;delete u.balance;delete u.lastCheck;u.autoBalance=false;u.autoWatch=false;u.dialogue=false;u.coachAI=false;
-  u.reminders.forEach(r=>r.on=false);upgrade(u);
-  delete u.returnLesson;delete u.voiceConsent;u.tasks.forEach(t=>t.remind=false);u.notes.forEach(n=>n.reminder='');db.users.push(u);login(u.id);toast('Копия восстановлена. Добавь ключ заново.')
- }catch(e){toast('Проверь пароль и файл резервной копии')}
-};
 function memory(){
  sheet('Память помощника',note('Текст передаётся только вместе с контекстом по твоему выбору. Можно записать предпочтения и темы обучения.')+
  form('remember',`<textarea rows="7" name="memory" maxlength="2000">${esc(p.memory||'')}</textarea>`))
@@ -219,10 +191,18 @@ function extraClick(act,id,n){
  case 'quit':quit(id);break;
  case 'unit':p.vapeMode=id;save();quit('vape');break;
  case 'one':if(date>today())return toast('Выбери сегодняшний или прошлый день');logUse(modeKey(quitMode)==='ml'?.1:1);break;
- case 'clean':if(date>today())return toast('Выбери прошедший день');day().habits[habitBy(quitMode).id]='yes';save();render();quit(quitMode);break;
+ case 'clean':{
+  if(date>today()||consumed(day(),quitMode))return;
+  const {id}=ensureHabit(quitMode),marks=day().habits;
+  if(marks[id]==='yes')delete marks[id];else marks[id]='yes';
+  if(save()){render();quit(quitMode)}
+  break
+ }
  case 'consume':sheet(kinds[quitMode],form('consumeForm',num('count','Количество · '+units[modeKey(quitMode)],1,100000,0)+fld('at','Время',timestamp().slice(11),'time')+num('paid','Потрачено, ₽',0,1000000)+fld('memo','Ситуация или заметка','','text','maxlength=200')));break;
- case 'urge':sheet('Отметить тягу',note('Можно просто сделать паузу. Что сейчас произошло?')+form('urgeForm',num('urge','Насколько сильно, 1–10',5,10,1)+fld('memo','Что вызвало тягу?','','text','maxlength=250'),'Записать без употребления')+btn('support','Попросить поддержки в чате','outline full'));break;
- case 'support':promptChat('Сейчас сильная тяга. Моя цель — отказаться от '+({vape:'вейпа',smoke:'сигарет',drink:'энергетиков',alcohol:'алкоголя'})[quitMode]+'. Помоги переждать ближайшие несколько минут, без осуждения.');break;
+ case 'urge':urgePanel();break;
+ case 'pauseReef':beginUrgePause();break;
+ case 'pauseEnd':endUrgePause();break;
+ case 'support':askReef('Сейчас мне хочется '+({vape:'попарить',smoke:'закурить',drink:'энергетика',alcohol:'алкоголя'})[quitMode]+'. Помоги переждать ближайшие несколько минут, без осуждения.',true);break;
  case 'delUse':{let d=day(),used=d.uses.find(e=>e.id===id)?.n;d.uses=d.uses.filter(e=>e.id!==id);let h=habitBy(quitMode);if(used&&h&&!consumed(d,quitMode)&&d.habits[h.id]==='no')delete d.habits[h.id];save();render();quit(quitMode);break}
  case 'body':body();break;
  case 'progressPic':if(day().snap&&!confirm('Заменить фото за этот день?'))return;
@@ -242,7 +222,7 @@ function extraClick(act,id,n){
  case 'program':promptChat('Составь персональный план на неделю. Английский '+(p.level||'A2')+', программирование '+(p.language||'Python')+'. '+p.studies.map(h=>h.name+' '+h.goal+' мин в день').join(', ')+'. Начни с уточнения уровня и предложи мини-проект.');break;
  case 'reviewCode':promptChat('Проверь решение на '+(p.language||'Python')+'. Объясни ошибки, сложность и предложи тесты. Задача: '+challenges[Math.abs(Math.floor(Date.parse(date)/86400000))%challenges.length]+'\n'+day().code);break;
  case 'codeTask':day().task=!day().task;save();learn();break;
- case 'project':p.projects??={};p.projects[id]=!p.projects[id];save();learn();break;
+
  case 'sync':sync();break;
  case 'grantWatch':Ritm.watch('',date,true);break;
  case 'readWatch':readWatch(date);break;
@@ -262,16 +242,21 @@ function extraForm(id,r){
  if(!+r.count&&!+r.paid)return toast('Укажи расход или стоимость');
  if(modeKey(quitMode)!=='ml'&&!Number.isInteger(+r.count))return toast('Укажи целое количество');
  logUse(+r.count,r.memo,+r.paid,0,date+'T'+r.at);break;
- case 'urgeForm':if(date>today())return toast('Дата ещё не наступила');logUse(0,r.memo,0,+r.urge);break;
+ case 'urgeForm':if(date>today())return toast('Дата ещё не наступила');logUse(0,r.memo.trim(),0,+r.urge);break;
+ case 'pauseForm':saveUrgePause(r);break;
  case 'moodForm':d.mood={...r,time:secondsNow(),feel:+r.feel,stress:+r.stress,energy:+r.energy};save();render();mood();break;
  case 'measures':if(r.lift&&!r.exercise.trim())return toast('Укажи упражнение');
  if(r.weight)d.weight=+r.weight;delete r.weight;d.body=r;save();render();body();break;
- case 'learning':p.level=r.level;p.language=r.language;save();learn();break;
- case 'solution':d.code=r.code;save();learn();break;
+ case 'learning':if(!safeToClose())return;p.level=r.level;p.language=r.language;save();learn();break;
+ case 'solution':{
+ const y=$('sheet').scrollTop;d.code=r.code;
+ if(save()){learn();$('sheet').scrollTop=y;toast('Решение сохранено')}break}
  case 'remember':p.memory=r.memory;done('Память обновлена');break;
  case 'backupForm':case 'recover':
  if(id==='backupForm'&&r.password!==r.confirm)return toast('Пароли не совпадают');
- if(!save())return;hide();Ritm.transfer(p.id,r.password,id==='recover');break
+ if(!save())return;
+ if(id==='recover')restoreOptions={profile:p.id,alarms:!!r.resumeReminders};
+ hide();Ritm.transfer(p.id,r.password,id==='recover');break
  }
 }
 function receivePhoto(token,v){

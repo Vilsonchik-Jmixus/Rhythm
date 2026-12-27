@@ -1,0 +1,22 @@
+/* Only the quiet minute uses these controls. The app-wide motion switch also applies here. */
+.urge-scale{margin:16px 0 19px;padding:14px 15px;border-radius:20px;background:#1b212c}
+.urge-scale label{color:var(--cream);font-weight:550;font-size:15px}
+.urge-scale b{white-space:nowrap;color:var(--dim);font-weight:400;font-variant-numeric:tabular-nums}
+.urge-scale output{font:800 21px/1.1 var(--font);color:var(--aqua)}
+.urge-scale input[type=range]{margin:0;padding:0;min-height:48px;display:block;cursor:pointer;accent-color:var(--aqua);background:transparent;border:0}
+.urge-scale small{font-size:13px}
+.urge-break{text-align:center;padding:8px 0 10px}
+.urge-ring{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;
+ width:clamp(174px,57vw,242px);aspect-ratio:1;margin:0 auto 22px;gap:5%;
+ background:radial-gradient(closest-side,#153347aa,#11273580 71%,transparent)}
+.urge-ring>svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);stroke-width:4}
+.urge-ring .reef{width:63%}
+.urge-ring .current-reef{animation:swim 8s ease-in-out infinite}
+.urge-ring [role=timer]{position:relative;font:750 22px/1.2 var(--font);font-variant-numeric:tabular-nums}
+.urge-ring [role=timer]:nth-child(2){font-size:38px}
+.urge-break h3{max-width:310px;min-height:2.8em;margin:0 auto;line-height:1.4;font-size:18px}
+.pause-dynamics{padding:14px;background:var(--raised);border-radius:17px;margin:12px 0}
+.pause-dynamics b,.pause-dynamics small{display:block}
+.pause-dynamics b{font:750 19px/1.4 var(--font);color:var(--aqua);margin:2px 0}
+@media (max-width:355px){.urge-scale label{font-size:14px}.urge-break h3{font-size:16px}}
+@media (prefers-reduced-motion:no-preference){body:not(.still) .urge-ring circle:last-child{transition:stroke-dashoffset .4s ease-out}}

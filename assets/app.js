@@ -34,8 +34,7 @@ const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
  tabs={health:'Здоровье',diary:'Питание',study:'Учёба',chat:'Чат',goals:'Цели',sport:'Активность'},
  week=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'],remNames=['Размяться','Тренировка','Английский','Программирование','Вечерний опрос'];
 function fresh(name){return {id:uid(),name,trainer:true,days:{},messages:[],visits:[],labs:[],target:0,
- habits:['Без сигарет','Без энергетиков','Без сладкого','Без мучного'].map(name=>({name,id:uid()})),
- studies:[{id:'eng',name:'Английский',goal:20},{id:'dev',name:'Программирование',goal:30}],
+ habits:[],studies:[],personal:true,
  reminders:['11:00','18:00','09:00','18:30','21:00'].map((time,type)=>({type,time,on:false,days:'1234567'})),quiet:['22:00','08:00']}}
 let raw=Ritm.load();
 function readDatabase(){
@@ -50,16 +49,46 @@ let db=readDatabase(),p=db.users.find(u=>u.id===db.active),
 const day=(s=date)=>p.days[s]||(p.days[s]={food:[],moves:[],habits:{},study:{}}),
  total=(s=date)=>sum(p.days[s]?.food||[],'k'), getDay=s=>p.days[s]||{}, isToday=()=>date===today();
 function toast(t){if($('writeProblem')&&!$('writeProblem').hidden)return;$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
-function hide(){$('shell').inert=false;delete $('sheet').dataset.fromChat;delete $('sheet').contextData;$('shade').hidden=true;$('sheet').innerHTML='';document.body.style.overflow=''}
-function sheet(title,html){$('shell').inert=true;$('sheet').innerHTML=`<div class="split"><h2>${title}</h2>${icon('hide','x','Закрыть')}</div>${html}`;$('shade').hidden=false;document.body.style.overflow='hidden';$('sheet').scrollTop=0}
+let focusReturn=null;
+function draftSignature(form){
+ return JSON.stringify([...new FormData(form)])
+}
+function safeToClose(){
+ for(const f of $('sheet').querySelectorAll('form')){
+  if(f.initial!=null&&draftSignature(f)!==f.initial){
+   return confirm(f.id==='noteEdit'?'Закрыть без сохранения изменений в заметке?':'Закрыть без сохранения изменений?')
+  }
+ }
+ return true
+}
+function dismissSheet(){
+ if(safeToClose())hide()
+}
+function hide(){
+ $('shell').inert=false;delete $('sheet').dataset.fromChat;delete $('sheet').contextData;
+ $('shade').hidden=true;$('sheet').innerHTML='';document.body.style.overflow='';
+ if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});
+ focusReturn=null
+}
+function sheet(title,html){
+ stopReading();
+ if($('shade').hidden)focusReturn=document.activeElement;
+ $('shell').inert=true;
+ $('sheet').innerHTML=`<div class="split"><h2 id="sheetTitle" tabindex="-1">${title}</h2>${icon('hide','x','Закрыть')}</div>${html}`;
+ $('shade').hidden=false;document.body.style.overflow='hidden';$('sheet').scrollTop=0;
+ for(const form of $('sheet').querySelectorAll('form')){
+  if(['noteEdit','solution','moodForm','myProject','remember','food','taskEdit','appointment','consumeForm','goal','survey','analysis','finishTask'].includes(form.id))form.initial=draftSignature(form)
+ }
+ $('sheetTitle').focus({preventScroll:true})
+}
 function inQuiet(t){let [a,b]=p.quiet;return a===b?false:a<b?t>=a&&t<b:t>=a||t<b}
 function plan(){
  let list=[];
  if(p){
   for(let r of p.reminders)if(r.on&&!inQuiet(r.time))list.push({type:r.type,time:r.time,days:r.days,skip:r.type===19?scheduledLessonDays():r.type===9&&skipNoon()?today():''});
-  for(let v of p.visits)if(!v.done){
+  for(let v of p.visits)if(!v.done&&!v.muted){
    const when=new Date(+new Date(v.when)-v.lead*60000);
-   if(Number.isFinite(+when)&&!inQuiet(when.toTimeString().slice(0,5)))list.push({type:5,date:iso(when),time:when.toTimeString().slice(0,5)})
+   if(Number.isFinite(+when)&&+when>Date.now()&&!inQuiet(when.toTimeString().slice(0,5)))list.push({type:5,date:iso(when),time:when.toTimeString().slice(0,5)})
   }
   if(p.focus&&p.focus.paused==null)list.push({type:6,at:p.focus.end});
   planReminders(list);
@@ -75,7 +104,7 @@ function save(){
  plan();return true
 }
 function done(msg){if(!save())return false;hide();render();if(msg)toast(msg);return true}
-function login(id){planner=null;parentTab='today';journalFilter='all';reactionUntil=0;resetSession();if(voicePending){Ritm.discardVoice?.();voicePending=null}balanceJob=null;autoReply=null;proposal=null;p=db.users.find(u=>u.id===id);db.active=p?.id||'';if(p)upgrade(p);pending=null;attachment=selection=draft='';medical=false;date=today();tab='today';done();if(p?.autoWatch)readWatch(today(),true);if(p?.autoBalance)refreshBalance(true);scrollTo(0,0);firstGuide();checkCoach()}
+function login(id){stopReading();if(id!==db.active)Ritm.clearNotices?.();navigation=[];planner=null;parentTab='today';journalFilter='all';reactionUntil=0;resetSession();if(voicePending){Ritm.discardVoice?.();voicePending=null}balanceJob=null;autoReply=null;proposal=null;p=db.users.find(u=>u.id===id);db.active=p?.id||'';if(p)upgrade(p);pending=null;attachment=selection=draft='';medical=false;date=today();tab='today';done();if(p?.autoWatch)readWatch(today(),true);if(p?.autoBalance)refreshBalance(true);scrollTo(0,0);firstGuide();checkCoach()}
 function go(t){rhythmGo(t)}
 function render(){renderScreen()}
 function weightBlock(){
@@ -94,17 +123,29 @@ function target(){
 
 
 function goals(){
- let d=day(),count=p.habits.filter(h=>d.habits[h.id]==='yes').length;
- return sections()+`<div class="hero">${note('Привычки · выполнено')}<div class="big">${count} из ${p.habits.length}</div>${track(count,p.habits.length)}
- ${btn('survey','Подвести итоги дня','outline full')}</div><h2>Привычки</h2>`+
- card(p.habits.map(h=>{
- let v=d.habits[h.id];
- return `<div class="row item"><div class="flex">${h.tag?btn("quit:"+h.tag,esc(h.name)+" ↗","tag"):`<b>${esc(h.name)}</b>`}${note(({yes:'Получилось',no:'Сегодня нет',skip:'Пропущено'})[v]||'Нет отметки')}</div>${btn('habit:'+h.id,v==='yes'?ic('ok'):v==='no'?ic('x'):'○','check '+(v==='yes'?'active':v||''))}${icon('edit:'+h.id,'arrow','Изменить')}</div>`
- }).join('')||note('Добавь первую привычку.'))+
- `<h2>Обучение</h2>`+card(p.studies.map(h=>`<div class="item"><div class="row">${badge(h.id==='dev'?'code':'book')}<div class="flex"><b>${esc(h.name)}</b>${note((d.study[h.id]||0)+' / '+h.goal+' мин')}</div>${icon('minutes:'+h.id,'plus','Время')}${icon('edit:'+h.id,'arrow','Изменить')}</div>${track(d.study[h.id]||0,h.goal)}</div>`).join('')||note('Добавь учебную цель.'))+
- btn('edit',ic('plus')+' Добавить цель','action full')+
- (isToday()&&p.studies.length?card(`<h3>Фокус</h3>${p.focus?`<p>${esc(focusTitle())}</p><div id="clock" class="big"></div>${btn('finish','Завершить и записать','full action')}${btn('cancelFocus','Отменить','ghost full')}`:
- form('focus',`<label>Занятие<select name="topic">${p.studies.map(h=>`<option value="${h.id}">${esc(h.name)}</option>`).join('')}</select></label>`+fld('duration','Длительность, мин',25,'number','required min=1 max=240'),'Начать занятие')}`):'')+btn('alerts','Настроить напоминания','full outline')
+ const d=day(),count=p.habits.filter(h=>d.habits[h.id]==='yes').length;
+ const item=h=>{
+  const v=d.habits[h.id],state=({yes:'Получилось',no:'Сегодня нет',skip:'Пропущено'})[v]||'Без отметки';
+  const action=h.tag?'quit:'+h.tag:'habit:'+h.id;
+  return `<div class="row item habit-line">
+   <button type="button" class="flex ghost" data-act="${esc(action)}">
+    <strong>${esc(h.name)}</strong><small>${state}${h.tag?' · Подробнее':''}</small>
+   </button>
+   <button type="button" class="check ${v==='yes'?'active':esc(v||'')}" data-act="habit:${esc(h.id)}" aria-label="${esc(h.name)} · ${state} · изменить отметку">${v==='yes'?ic('ok'):v==='no'?ic('x'):'○'}</button>
+   ${icon('edit:'+h.id,'arrow','Изменить · '+esc(h.name))}
+  </div>`
+ };
+ const picks=Object.keys(habitTemplates).filter(k=>!habitBy(k)).map(k=>selectionRow('quit:'+k,'wave',kinds[k],'Тяга и расход','purple')).join('');
+ return (p.habits.length?
+   miniTitle('Мои привычки','<small>Получилось · '+count+' из '+p.habits.length+'</small>')+
+   rows(p.habits.map(item).join(''))+btn('habitPicker',ic('plus')+' Добавить привычку','full outline'):
+   `<div class="empty-day">${reef('listen','medium-pet',true)}<h2>С чего начнём?</h2>${note('Выбери одну привычку. Пропущенный день можно оставить пустым.')}</div>`+
+   btn('edit',ic('plus')+' Добавить свою привычку','full action')+
+   miniTitle('Готовые трекеры')+rows(picks))+
+  (p.habits.length?btn('survey','Подвести итоги дня','full action'):'')+
+  miniTitle('Обзор')+rows(selectionRow('week','bars','Моя неделя','История по дням')+
+   selectionRow('go:study','book','Учёба и таймер','Предметы и цели','purple')+
+   selectionRow('alerts','bell','Напоминания','Дни недели и тихие часы'))
 }
 function tick(){tickFocus()}
 function survey(){
@@ -133,7 +174,9 @@ function visit(id){
  let r=p.visits.find(v=>v.id===id);editId=id;
  sheet('Визит',form('appointment',fld('title','К кому',r?.title||'Психолог','text','required maxlength=80')+
  fld('when','Дата и время',r?.when||date+'T18:00','datetime-local')+
- num('lead','Напомнить за столько минут',r?.lead??60,10080)+
+ checkRow('notice','Напомнить о визите',!r?.muted)+
+ num('lead','За сколько минут',r?.lead??60,10080)+
+ fld('mins','Длительность визита, мин',r?.mins||30,'number','min=1 max=1440 required')+
  `<label class="row"><input type="checkbox" name="done" ${r?.done?'checked':''}>Визит состоялся</label>`+
  fld('info','Заметка',r?.info,'text','maxlength=600')+note('Напоминание придёт только до будущего визита, если выбранное время ещё не прошло.'))+(id?btn('delVisit:'+id,'Удалить','ghost full'):''))
 }
@@ -146,18 +189,32 @@ function lab(r={}){
  (history.length>1?history.map(l=>`<p>${esc(l.date)} · ${esc(l.value)} ${esc(l.unit)}</p>`).join(''):''))
 }
 function overview(){showStats()}
-function enablePlan(){
- p.dialogue=true;
- for(let r of p.reminders)if(r.type<5||[8,9,10].includes(r.type)){r.on=true;if(r.type===1)r.days='135'}
- save();alerts();if(!Ritm.allowed())Ritm.permit()
+function reminderName(r){return remNames[r.type]||r.name||'Моя цель'}
+function reminderLabel(r){
+ const days=r.days==='1234567'?'каждый день':r.days==='12345'?'будни':r.days==='67'?'выходные':[...r.days].map(n=>week[n-1]).join(' ');
+ return (r.on?'':'Выкл. · ')+r.time+(days?' · '+days:'')+(r.on&&inQuiet(r.time)?' · тихие часы':'')
 }
 function alerts(){
- sheet('Напоминания',note('Только для текущего профиля. Android может задержать сигнал. В тихие часы напоминания отключены. Таймер остаётся активным.')+
- (!p.reminders.some(r=>r.on)?btn('enablePlan','Включить расписание','action full')+note('Утренний план, разминка, английский, код и опросы ежедневно. Фото прогресса по воскресеньям. Тренировки по Пн, Ср и Пт. Время можно изменить.'):'')+
- btn('noteRemind','Новая заметка с напоминанием','full')+btn('tryNotice','Проверить уведомление','full')+btn('coaching','Диалог первым','full')+btn('permit',Ritm.allowed()?'Уведомления Android · разрешены':'Разрешить в Android','full outline')+
- p.reminders.map((r,i)=>row(i===4?'chat':'bell',esc(remNames[r.type]||r.name),r.on?r.time+' · '+[...r.days].map(n=>week[n-1]).join(' ')+(inQuiet(r.time)?' · тихие часы':''):'Выключено',icon('alarm:'+i,'arrow','Изменить'))).join('')+
- btn('alarm:'+p.reminders.length,'Добавить напоминание','full')+`<h2>Тихие часы</h2>`+
- form('quiet',`<div class="row">${fld('start','С',p.quiet[0],'time')}${fld('end','До',p.quiet[1],'time')}</div>`+note('Одинаковое время отключает тихие часы.')))
+ const enabled=p.reminders.filter(r=>r.on);
+ const idle=p.reminders.filter(r=>!r.on).sort((a,b)=>[19,8,9,4,0,1,2,3,7,10].indexOf(a.type)-[19,8,9,4,0,1,2,3,7,10].indexOf(b.type));
+ const list=records=>rows(records.map(r=>selectionRow('alarm:'+p.reminders.indexOf(r),r.type===19?'headphones':[4,8,9].includes(r.type)?'chat':'bell',
+    reminderName(r),reminderLabel(r),r.on?'mint':'purple')).join(''));
+ const allowed=Ritm.allowed();
+ const tasks=p.tasks.filter(t=>taskAlert(t)).length,notes=p.notes.filter(n=>n.reminder&&notifyOK(n.reminder.slice(0,10),n.reminder.slice(11))).length;
+ sheet('Напоминания',
+  (!allowed?note('Уведомления выключены. Все дела останутся в плане.')+btn('permit','Разрешить в Android','full action'):'')+
+  (enabled.length?miniTitle('По расписанию')+list(enabled):
+    list(idle.slice(0,2))+note('Выбери подходящее время и дни. Остальные напоминания можно оставить выключенными.'))+
+  (idle.length>(enabled.length?0:2)?'<details><summary>Другие напоминания</summary>'+list(idle.slice(enabled.length?0:2))+'</details>':'')+
+  btn('alarm:'+p.reminders.length,'Своё расписание','full outline')+
+  rows(selectionRow('main:agenda','calendar','План','С напоминаниями · дел '+tasks+', заметок '+notes)+
+   selectionRow('noteRemind','edit','Заметка с напоминанием','', 'purple')+
+   selectionRow('coaching','wave','Вопросы Рифа','Утром, днём или вечером'))+
+  miniTitle('Тихие часы')+
+  form('quiet',`<div class="twin">${fld('start','С',p.quiet[0],'time')}${fld('end','До',p.quiet[1],'time')}</div>`+
+   note('Одинаковое время отключает тихие часы. Таймер работает всегда.'),'Сохранить часы')+
+  note('Сигналы относятся к текущему профилю. Android может доставить их с задержкой.')+
+  (allowed?btn('tryNotice','Проверить уведомление','full outline')+btn('permit','Настройки Android','full ghost'):''))
 }
 function alarm(i){
  editId=i;let r=p.reminders[i]||{on:true,type:7,time:'12:00',days:'1234567'};
@@ -195,6 +252,7 @@ function settings(){
   miniTitle('Настройки')+
   rows(selectionRow('editProfile','user','Мои данные','Цели, занятия и расписание')+
     selectionRow('target','food','Калории и БЖУ')+
+    selectionRow('nutritionNumbers','diary',p.hideNutrition?'Показывать калории и БЖУ':'Скрыть калории и БЖУ','Питание, дневник и обзор недели')+
     selectionRow('alerts','bell','Напоминания','Тихие часы и проверка','purple')+
     selectionRow('sync','health','Health Connect','Импорт с часов')+
     selectionRow('hub','book','Все разделы'))+
@@ -204,10 +262,11 @@ function settings(){
     btn('memory','Память Рифа','full')+btn('clear','Очистить историю чата','ghost danger full')+'</details>'+
   '<details><summary>Резервная копия и перенос</summary>'+
     note('Все профили доступны после разблокировки Android. Дневник и ключи зашифрованы. При удалении приложения данные исчезнут. Ключи в копию не входят.')+
-    btn('backup','Создать копию','full outline')+btn('recover','Восстановить в новый профиль','full')+'</details>'+
+    btn('backup','Создать копию','full outline')+btn('recover','Восстановить в новый профиль','full')+
+    (Ritm.removeProfile?btn('removeLocal','Удалить этот профиль','ghost danger full'):'')+'</details>'+
   miniTitle('Обновления')+note('Rhythm 3.0.0 · Перед установкой проверяются подпись, пакет и версия.')+
   btn('update','Проверить обновления','full action')+'<div role="status" id="updateInfo"></div>'+btn('repo',esc(db.repo),'full ghost')+
-  btn('guide:0','Как пользоваться Rhythm','outline full')+note('Напоминания включены для открытого профиля. Автоматической синхронизации с другими устройствами нет.'))
+  btn('showTour','Где какие кнопки?','outline full')+btn('guide:0','Как пользоваться Rhythm','full')+note('Напоминания включены для открытого профиля. Автоматической синхронизации с другими устройствами нет.'))
 }
 
 function repository(){
@@ -226,11 +285,12 @@ function prepare(){
  if(/(?:gk|sk)-[A-Za-z0-9_-]{12,}/.test(draft))return toast("Введи ключ только в профиле");if(!draft.trim()&&!attachment)return toast('Добавь текст, фото или PDF');
  let d=day(),summary={память:p.memory,дата:date,цель_ккал:p.target||null,цель_БЖУ:p.macros||null,еда:d.food,активность:d.moves,шаги:d.steps,
  занятия:Object.entries(studyTitles()).filter(([id])=>d.study[id]!=null||p.studies.some(h=>h.id===id)).map(([id,title])=>[title,d.study[id]||0,p.studies.find(h=>h.id===id)?.goal||null])};
+ if(p.hideNutrition){delete summary.цель_ккал;delete summary.цель_БЖУ;summary.еда=d.food.map(({title,meal})=>({title,meal}))}
  let healthData=healthContext();
  if(/профил/i.test(draft)){let {weight,height,age,...preferences}=currentProfile();summary.профиль=preferences}
- let history=p.messages.filter(m=>m.date<=date&&!!m.medical===medical).slice(-6).map(m=>({role:m.mine?'user':'assistant',content:m.text}));
+ let history=p.messages.filter(m=>m.date<=date&&!m.private&&!!m.medical===medical).slice(-6).map(m=>({role:m.mine?'user':'assistant',content:m.text}));
  if(lite()){
- summary={дата:date,занятия:summary.занятия,движение_мин:sum(d.moves,'minutes'),ккал:total(),цель:summary.цель_ккал,память:(p.memory||'').slice(0,300)};
+ summary={дата:date,занятия:summary.занятия,движение_мин:sum(d.moves,'minutes'),ккал:p.hideNutrition||!d.food.some(f=>f.k!=null)?undefined:total(),цель:summary.цель_ккал,память:(p.memory||'').slice(0,300)};
  history=history.slice(-2).map(m=>({...m,content:m.content.slice(-400)}))
  }
  let context=JSON.stringify({summary,history},null,2);
@@ -301,13 +361,15 @@ document.addEventListener('change',e=>{
  if(t.id==='healthData'&&$('aiLog')){$('aiLog').disabled=t.checked;if(t.checked)$('aiLog').checked=false}
 });
 document.addEventListener('click',e=>{
- if(e.target===$('shade'))return hide();
+ if(e.target===$('shade'))return dismissSheet();
  let b=e.target.closest('[data-act]');if(!b)return;
  let [act,id,n]=b.dataset.act.split(':');
- if(act==='hide')return hide();
+ if(act==='hide')return dismissSheet();
+ if(($('solution')&&['practice','program','quiz','review','reviewCode','codeTask'].includes(act)||$('myProject')&&act==='projectList')&&!safeToClose())return;
  if(act==='login')return login(id);
  if(!p)return;
- if(wizardClick(act,id)||insightClick(act,id)||rhythmClick(act,id,n)||planClick(act,id)||dayClick(act,id)||connectionClick(act,id)||foodClick(act,id,n)||reefChatClick(act,id,n))return;
+ if(['addWater','addCoffee','mark','one','clean','guess','codeTask','progressPic'].includes(act)&&!allowEntry())return;
+ if(wizardClick(act,id)||projectClick(act,id)||insightClick(act,id)||rhythmClick(act,id,n)||planClick(act,id)||dayClick(act,id)||connectionClick(act,id)||foodClick(act,id,n)||reefChatClick(act,id,n))return;
  const d=day();
  switch(act){
  case 'logout':login();break;
@@ -320,6 +382,7 @@ document.addEventListener('click',e=>{
  case 'editProfile':profileForm(id);break;
  case 'profileDraft':profileDraft();break;
  case 'settings':settings();break;
+ case 'removeLocal':profileRemoval();break;
  case 'repo':repository();break;
  case 'update':if(!db.repo){db.repo='Vilsonchik-Jmixus/Rhythm';save()}checkUpdate();break;
  case 'key':aiSettings();break;
@@ -327,9 +390,8 @@ document.addEventListener('click',e=>{
  case 'date':sheet('День',form('pickDate',fld('date','Дата',date,'date'),'Открыть')+btn('today','Сегодня','full'));break;
  case 'today':date=today();hide();render();break;
  case 'go':go(id);break;
- case 'week':overview();break;
+ case 'showTour':startTour(true);break;
  case 'alerts':alerts();break;
- case 'enablePlan':enablePlan();break;
  case 'permit':Ritm.permit();break;
  case 'alarm':alarm(id==null?p.reminders.length:+id);break;
  case 'delAlarm':p.reminders.splice(+id,1);save();alerts();break;
@@ -374,14 +436,19 @@ document.addEventListener('submit',e=>{
  if(!u){u=fresh(name);db.users.push(u)}
  return login(u.id)
  }
- if(!p||rhythmSubmit(f,r,fd))return;
+ if(!p)return;
+ if(['move','steps','weight','survey','study','health','sleepEdit','waterEdit','moodForm','measures','urgeForm','consumeForm','solution'].includes(f.id)&&!allowEntry())return;
+ if(f.id==='analysis'&&r.date>today())return toast('Выбери дату полученного результата');
+ if(rhythmSubmit(f,r,fd))return;
  let d=day(),msg='Сохранено';
  switch(f.id){
  case 'repoForm':{
  let repo=r.url.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'');
  if(!/^[a-z\d-]{1,39}\/[a-z\d_.-]{1,100}$/i.test(repo)||['.','..'].includes(repo.split('/')[1]))return toast('Укажи адрес репозитория GitHub');
  db.repo=repo;save();settings();checkUpdate();return}
- case 'pickDate':date=r.date;hide();render();return;
+ case 'pickDate':selectCalendarDay(r.date);return;
+ case 'myProject':saveProject(f,r);return;
+ case 'removeProfile':removeLocalProfile(r);return;
  case 'topics':p.topic=r.topic;p.skipDone=!!r.skip;save();schedulePanel();return;
  case 'profileEdit':return storeProfile(r);
  case 'intention':p.intent=r.intent;p.loss=+r.loss;break;
@@ -407,36 +474,50 @@ document.addEventListener('submit',e=>{
  case 'focus':p.focus={id:r.topic,date,start:Date.now(),duration:+r.duration,end:Date.now()+60000*r.duration};if(!Ritm.allowed())Ritm.permit();break;
  case 'health':Object.assign(d,r);break;
  case 'appointment':{
- let v={...r,id:editId||uid(),lead:+r.lead,done:!!r.done};
+ let v={...r,id:editId||uid(),lead:+r.lead,mins:+r.mins,done:!!r.done,muted:!r.notice};delete v.notice;
  p.visits=p.visits.filter(v=>v.id!==editId);p.visits.push(v);
- if(!v.done){if(+new Date(r.when)-60000*v.lead<=Date.now())msg='Записано. Время напоминания уже прошло';else if(!Ritm.allowed())Ritm.permit()}break}
+ if(!v.done&&!v.muted){
+  const when=new Date(+new Date(v.when)-60000*v.lead);
+  if(+when<=Date.now())msg='Записано. Время напоминания уже прошло';
+  else if(inQuiet(when.toTimeString().slice(0,5)))msg='Визит сохранён. Напоминание попадает в тихие часы.';
+  else if(!Ritm.allowed())Ritm.permit()
+ }break}
  case 'analysis':p.labs=p.labs.filter(v=>v.id!==editId);p.labs.push({...r,id:editId||uid()});recordProposal();break;
  case 'alarmForm':{
  let days=fd.getAll('days').join('');
  if(r.on&&!days)return toast('Выбери дни недели');
  if([8,9].includes(p.reminders[editId]?.type)&&r.on)p.dialogue=true;
+ if(r.on&&inQuiet(r.time))return toast('Выбери время вне тихих часов или измени их в напоминаниях');
  p.reminders[editId]={type:p.reminders[editId]?.type??7,on:!!r.on,time:r.time,name:r.name,days};
  if($('sheet').dataset.fromChat){if(r.on&&!Ritm.allowed())Ritm.permit();break}save();alerts();if(r.on&&!Ritm.allowed())Ritm.permit();return}
- case 'quiet':p.quiet=[r.start,r.end];save();alerts();return;
+ case 'quiet':{
+   const prev=p.quiet;p.quiet=[r.start,r.end];
+   const muted=p.tasks.filter(t=>t.state==='todo'&&t.remind&&!isPast(t.day,t.time)&&inQuiet(t.time)).length+
+    p.notes.filter(n=>n.reminder&&new Date(n.reminder)>new Date()&&inQuiet(n.reminder.slice(11))).length+
+    p.reminders.filter(r=>r.on&&inQuiet(r.time)).length;
+   if(muted&&!confirm('В тихие часы попадут напоминания · '+muted+'. Пока эти часы действуют, они не придут. Сохранить?')){p.quiet=prev;return}
+   if(save())alerts();return}
  default:return extraForm(f.id,r)
  }
  if($('sheet').dataset.fromChat){draft='';p.messages.push({date,text:({appointment:'Визит сохранён',analysis:'Результат сохранён',alarmForm:'Напоминание сохранено'})[f.id],medical:f.id!=='alarmForm'})}done(msg);f.reset()
 });
 window.openNotice=(id)=>{
- if(!p||needsSetup()||draft||!$('shade').hidden)return;
+ if(!p||needsSetup()||planner||draft||pending||attachment||voicePending||!$('writeProblem').hidden||!$('shade').hidden)return;
+ if(tour)endTour();
  date=today();if(handleNotice(+id))return;
  if(id==='6'&&p.focus){go('today');focusPanel();return}
  if(['8','9','4'].includes(id)&&p.dialogue){go('chat');checkCoach();jump()}
  else if(['8','9'].includes(id))go('chat');
  else if(id==='10'){go('sport');body()}
+ else if(id==='7'){go('agenda');alerts()}
  else if(id==='4'){go('chat');survey()}
  else go(['2','3','6'].includes(id)?'study':id==='5'?'health':id==='0'||id==='1'?'sport':'goals')
 };
 window.back=()=>rhythmBack();
 setInterval(()=>{
  tick();
- if(!planner&&today()!==prevToday&&$('shade').hidden&&!draft&&!pending&&!attachment){
- if(date===prevToday){date=today();render()}prevToday=today()
+ if(!planner&&!tour&&today()!==prevToday&&$('shade').hidden&&!draft&&!pending&&!attachment&&!voicePending&&!p?.returnLesson&&$('writeProblem').hidden&&!document.activeElement?.matches('input,textarea,select')){
+ if(date===prevToday){date=today();render()}prevToday=today();plan()
  }
 },1000);
 window.addEventListener('focus',()=>{if($('quiet'))alerts()});

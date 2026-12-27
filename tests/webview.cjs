@@ -26,13 +26,14 @@ async function createApp(browser,options={}){
   await route.fulfill({path:path.resolve(__dirname,'../assets',file)})
  })
  page.setDefaultTimeout(4500)
- await page.addInitScript(({data,accounts,now,access})=>{
+ await page.addInitScript(({data,accounts,now,access,demo})=>{
   const real=Date,origin=real.now()
   window.extraTime=0
   window.Date=class extends real{
    constructor(...args){if(args.length)super(...args);else super(window.Date.now())}
    static now(){return now+real.now()-origin+extraTime}
   }
+  if(demo)return
   if(data&&!localStorage.journal)localStorage.journal=JSON.stringify(data)
   window.access=access
   window.sent=[];window.timerList=[];window.duolingoOpened=0;window.permitCalls=0
@@ -67,8 +68,9 @@ async function createApp(browser,options={}){
    discardVoice:()=>window.voiceCancelled(),update:repo=>window.updateRepo=repo,
    sampleNotice:()=>window.trial=true
   }
- },{data:options.data,accounts:options.accounts,now:+new Date(options.instant||'2026-04-14T09:10:00+03:00'),access:options.access!==false})
- await page.goto(home+'index.html')
+ },{demo:!!options.demo,data:options.skipTour===false?options.data:{users:[],...options.data,tourVersion:1},accounts:options.accounts,now:+new Date(options.instant||'2026-04-14T09:10:00+03:00'),access:options.access!==false})
+ // Most scenarios exercise the feature after introduction. The tour suite uses the real first run.
+ await page.goto(home+'index.html'+(options.demo?'#demo':''))
  await page.evaluate(()=>document.fonts.ready)
  const click=act=>page.locator(':is(#shell:not([inert]), #sheet) [data-act="'+act+'"]:visible').first().click()
  const field=(name,value)=>page.locator(':is(#shell:not([inert]), #sheet) [name="'+name+'"]:visible').first().fill(String(value))

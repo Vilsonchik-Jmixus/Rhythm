@@ -1,7 +1,7 @@
 'use strict';
 
 // Primary navigation, shared UI and per-profile defaults.
-Object.assign(tabs,{today:'Сегодня',agenda:'План',journal:'Дневник',chat:'Риф',kitchen:'Меню и корзина'});
+Object.assign(tabs,{today:'Сегодня',agenda:'План',journal:'Дневник',chat:'Риф',goals:'Привычки',kitchen:'Меню и корзина'});
 Object.assign(paths,{
  home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
  calendar:'M6 4h12q3 0 3 3v11q0 3-3 3H6q-3 0-3-3V7q0-3 3-3M7 2v4m10-4v4M3 9h18M9 15l2 2 4-4',
@@ -41,6 +41,17 @@ const dateSelector=()=>`<div class="split day-selector">${icon('moveDay:-1','pre
 const topicInfo={
  eng:['Английский','chat',11],math:['Математика','math',12],chess:['Шахматы','chess',13],music:['Музыка','headphones',14]
 };
+let navigation=[];
+function allowEntry(){
+ if(date<=today())return true;
+ toast('Этот день ещё не наступил. Выбери сегодня или прошлый день.');return false
+}
+function selectCalendarDay(s){
+ if(!validDate(s))return toast('Проверь дату');
+ date=s;
+ if(tab==='today'&&!isToday())return go(date<today()?'journal':'agenda');
+ hide();render()
+}
 let parentTab='today',reactionUntil=0,planner=null,journalFilter='all',journalSearch='',returnAfterVoice=null;
 function reef(pose='welcome',size='',interactive=false){
  if(p?.hideReef)return '';
@@ -74,7 +85,7 @@ function upgradeRhythm(u){
  u.routine??={areas:['duo'],minutes:25,energy:1,time:'13:15',remind:true};
  if(u.setup23&&u.ready3==null)u.ready3=true;
  if(u.ready3)u.guide21=true;
- u.dayPlans??={};
+ u.dayPlans??={};u.firstDay??=today();
  if(!u.reminders.some(r=>r.type===19))u.reminders.push({type:19,time:'09:15',days:'1234567',on:false});
 }
 function activeHeader(){
@@ -127,6 +138,10 @@ function hubPage(){
   ['go:goals','goals','Привычки','Тяга, расход, личные цели','amber'],
   ['go:study','book','Учёба','Duolingo, код и таймер','purple'],
   ['main:journal','edit','Дневник','Заметки и события'],
+  ['waterPanel','water','Вода','Объём за день','sky'],
+  ['coffeePanel','coffee','Кофе','Чашки и время','amber'],
+  ['mood','face','Настроение','Эмоции и энергия','purple'],
+  ['body','health','Замеры','Вес и фотографии'],
   ['alerts','bell','Напоминания','Расписание и тихие часы','purple'],
   ['week','bars','Статистика','Моя неделя'],
   ['go:chat','wave','Риф','Чат и голос']
@@ -134,23 +149,41 @@ function hubPage(){
 }
 
 function rhythmGo(t){
+ stopReading();
  if(!Object.hasOwn(tabs,t))return;
  if(voicePending?.active){Ritm.discardVoice();voiceCancelled()}
- if(Object.hasOwn(baseTabs,t))parentTab=t;
+ if(Object.hasOwn(baseTabs,t)){
+  navigation=[];parentTab=t
+ }else if(tab!==t){
+  if(Object.hasOwn(baseTabs,tab))parentTab=tab;
+  // Remember the reading position for nested sections, e.g. Nutrition > Shopping.
+  const backTo=navigation.findIndex(v=>v.tab===t);
+  if(backTo>=0)navigation.length=backTo;
+  else navigation.push({tab,date,y:window.scrollY,filter:journalFilter});
+  navigation=navigation.slice(-10)
+ }
  if(t==='today')date=today();
- if(Object.hasOwn(baseTabs,tab)&&!planner)parentTab=Object.hasOwn(baseTabs,t)?t:tab;
  hide();tab=t;
  if(t==='chat')p.unreadCoach=false;
  render();window.scrollTo(0,0);
  if(t==='chat')checkCoach()
 }
 function rhythmBack(){
+ if(speechJob)return stopReading();
  if(!$('writeProblem').hidden)return;
- if(!zHidden())return hide();
+ if(tour)return tourBack();
+ if(!zHidden())return dismissSheet();
  if(voicePending?.cloud){Ritm.discardVoice();voiceCancelled();return}
  if(planner&&planner.step>0)return wizardBack();
  if(planner&&p?.ready3){planner=null;render();return}
- if(p&&!needsSetup()&&tab!=='today')return go(Object.hasOwn(baseTabs,tab)?'today':parentTab);
+ if(p&&!needsSetup()&&tab!=='today'){
+  const last=navigation.pop();
+  if(last){
+   tab=last.tab;date=tab==='today'?today():last.date;journalFilter=last.filter;
+   hide();render();window.scrollTo(0,last.y);return
+  }
+  return go(Object.hasOwn(baseTabs,tab)?'today':parentTab)
+ }
  Ritm.closeApp?.()
 }
 function zHidden(){return $('shade').hidden}
@@ -165,7 +198,8 @@ function rhythmClick(act,id,n){
  case 'main':go(id);break;
  case 'hub':hubPage();break;
  case 'backHome':rhythmBack();break;
- case 'moveDay':date=shift(date,+id);render();break;
+ case 'moveDay':date=shift(date,+id);render();window.scrollTo(0,0);break;
+ case 'readAloud':readReply(id);break;
  case 'pet':reactReef();if(tab==='today'){
   const line=$('greeting');if(line)line.textContent=['Я рядом. С чего начнём?','Один шаг уже считается.','Пять минут тоже в счёт.'][Math.floor(Math.random()*3)]
  }break;
@@ -180,6 +214,7 @@ function reefSettings(){
  sheet('Риф',`<div class="center">${reef('study','medium-pet',true)}</div>`+
  form('reefPrefs',checkRow('still','Уменьшить движение',p.still,'Учитывается и настройка телефона')+
   checkRow('hide','Скрыть персонажа',p.hideReef,'Подсказки и чат останутся')+
+  (Ritm.readAloud?checkRow('readAloud','Кнопка «Послушать»',p.readAloud,'Для приветствия и ответов в чате. По нажатию передам текст синтезатору Android. Нужен установленный русский голос без сети.'):'')+
   checkRow('private','Скрывать предмет урока',p.privateDuo,'Только общее напоминание об учёбе')+
   checkRow('trainer','Режим тренера',p.trainer,'В чате Риф предложит небольшой следующий шаг'))+
   btn('coaching','Когда писать первым','full')+btn('aiSettings','Модели и голос','full outline'))

@@ -1,0 +1,126 @@
+'use strict';
+
+// Files are decrypted by Android. No provider keys are part of the journal.
+let restoreOptions=null;
+function backup(restore){
+ const help=restore?
+  'Открой свою копию .ritm. Создам отдельный профиль. Текущие записи сохранятся. Подключения к ИИ и часам нужно настроить заново.':
+  'В копию войдут записи, чаты и фото текущего профиля. Ключи ИИ останутся на телефоне. Без пароля копию открыть нельзя.';
+ sheet(restore?'Восстановить копию':'Защитить копию',note(help)+
+  form(restore?'recover':'backupForm',
+   fld('password','Пароль от 10 символов','','password','required minlength=10 maxlength=256 autocomplete="new-password"')+
+   (restore?checkRow('resumeReminders','Вернуть напоминания',false,'По расписанию, о делах, заметках и визитах. Иначе сигналы останутся выключенными.'):
+    fld('confirm','Повтори пароль','','password','required minlength=10 maxlength=256 autocomplete="new-password"')),
+   restore?'Выбрать файл':'Выбрать место сохранения'))
+}
+function restoreProfile(u,alarms){
+ const record=o=>o&&typeof o==='object'&&!Array.isArray(o);
+ const isClock=x=>typeof x==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x);
+ const localTime=t=>typeof t==='string'&&validDate(t.slice(0,10))&&t[10]==='T'&&isClock(t.slice(11));
+ const objects=v=>Array.isArray(v)&&v.every(record);
+ const require=ok=>{if(!ok)throw Error('backup')};
+ require(record(u)&&u.v2&&typeof u.name==='string'&&record(u.days)&&Array.isArray(u.quiet)&&u.quiet.length===2&&u.quiet.every(isClock));
+ for(const k of ['habits','studies','messages','reminders','labs','visits'])require(objects(u[k]));
+ // Legacy user-authored text can contain quotes, comparison signs or ampersands.
+ const fields=new Set(['name','note','title','text','info','journal','therapy','code','intent','memory','exercise','detail','result','memo','work','label','prompt','recipe','shop','origin','source','language','level','ref','unit','value','logged','situation','reason','trigger','wishes','pantry','comment','noteText','how','tip']);
+ const projectGoals=new Set();
+ if(u.workProjects!=null){
+  require(objects(u.workProjects));
+  for(const x of u.workProjects){
+   require(typeof x.id==='string'&&typeof x.title==='string'&&typeof x.goal==='string'&&x.title.length<=60&&x.goal.length<=160);
+   projectGoals.add(x)
+  }
+ }
+ const inspect=(v,k='',depth=0)=>{
+  require(depth<=40);
+  if(v&&typeof v==='object'){
+   for(const [a,b] of Object.entries(v)){
+    require(!['__proto__','prototype','constructor'].includes(a)&&!/[<>"'&]/.test(a));
+    inspect(b,projectGoals.has(v)&&a==='goal'?'text':a,depth+1)
+   }
+  }else if(typeof v==='string'){
+   if(k==='id'||k==='snap')require(/^[a-z0-9]{2,40}$/.test(v));
+   if(!fields.has(k))require(!/[<>"'&]/.test(v))
+  }else if(typeof v==='number')require(Number.isFinite(v))
+ };
+ inspect(u);
+ for(const [key,d] of Object.entries(u.days)){
+  require(validDate(key)&&record(d));
+  d.food??=[];d.moves??=[];d.habits??={};d.study??={};
+  require(objects(d.food)&&objects(d.moves)&&record(d.study)&&record(d.habits));
+  for(const name of ['lessons','uses','coffee'])if(d[name]!=null)require(objects(d[name]));
+  if(d.snap!==undefined)require(typeof d.snap==='string'&&/^[a-z0-9]{5,40}$/.test(d.snap))
+ }
+ for(const v of u.visits){
+  require(localTime(v.when)&&Number.isFinite(+v.lead)&&+v.lead>=0);
+  if(!alarms)v.muted=true
+ }
+ for(const r of u.reminders){
+  require(isClock(r.time)&&typeof r.days==='string'&&/^[1-7]*$/.test(r.days)&&Number.isInteger(r.type)&&r.type>=0&&r.type<=19);
+  r.on=alarms&&r.on===true
+ }
+ upgrade(u);
+ require(objects(u.tasks)&&objects(u.notes)&&Array.isArray(u.trackers)&&record(u.dayPlans)&&record(u.routine));
+ require(Array.isArray(u.routine.areas)&&isClock(u.routine.time));
+ for(const t of u.tasks){
+  require(validDate(t.day)&&isClock(t.time)&&typeof t.title==='string'&&Number.isInteger(t.mins)&&t.mins>=1&&t.mins<=1440);
+  if(t.kind==='duo'&&t.subject)require(Object.hasOwn(topicInfo,t.subject));
+  t.remind=alarms&&t.remind===true
+ }
+ for(const n of u.notes){
+  require(validDate(n.day)&&typeof n.text==='string'&&typeof n.title==='string'&&(!n.reminder||localTime(n.reminder)));
+  if(!alarms&&n.reminder){n.savedReminder=n.reminder;n.reminder=''}
+ }
+ for(const key of ['focus','balance','lastCheck','returnLesson','voiceConsent','unreadCoach'])delete u[key];
+ u.readAloud=false;u.autoBalance=false;u.autoWatch=false;u.dialogue=false;u.coachAI=false;
+ return u
+}
+function discardRestoredPhotos(u){
+ // Only Android-generated staging IDs can belong to this particular restore.
+ const inUse=new Set(db.users.flatMap(user=>Object.values(user.days).map(day=>day.snap)));
+ for(const d of Object.values(u?.days||{})){
+  if(typeof d?.snap==='string'&&/^[a-f0-9]{32}$/.test(d.snap)&&!inUse.has(d.snap))Ritm.erasePhoto?.(d.snap)
+ }
+}
+window.transferResult=(id,val)=>{
+ const alarms=!!(restoreOptions?.profile===id&&restoreOptions.alarms);
+ if(val==='busy')return toast('Дождись окончания операции');
+ restoreOptions=null;
+ if(val==='cancel')return;
+ if(val==='ok'){if(id===p?.id)toast('Зашифрованная копия сохранена');return}
+ let u;
+ try{
+  u=JSON.parse(val);
+  if(id!==p?.id){discardRestoredPhotos(u);return}
+  restoreProfile(u,alarms)
+ }catch(e){
+  discardRestoredPhotos(u);
+  return toast('Проверь пароль и файл резервной копии')
+ }
+ const detail=alarms?'Будут включены сохранённые напоминания.':'Напоминания останутся выключенными.';
+ if(!confirm('Восстановить «'+u.name+'» как отдельный профиль? '+detail)){discardRestoredPhotos(u);return}
+ u.id=uid();u.name=u.name+' · копия '+u.id.slice(-4);
+ db.users.push(u);login(u.id);
+ if(!$('writeProblem').hidden)return;
+ toast(alarms?'Копия восстановлена вместе с напоминаниями.':'Копия восстановлена. Напоминания выключены.');
+ if(alarms&&!Ritm.allowed()&&(u.reminders.some(r=>r.on)||u.tasks.some(taskAlert)||u.notes.some(n=>n.reminder)||u.visits.some(v=>!v.done&&!v.muted)))Ritm.permit()
+};
+
+function profileRemoval(){
+ if(!Ritm.removeProfile)return;
+ if(pending||voicePending||autoReply||restoreOptions)return toast('Дождись завершения текущего действия');
+ sheet('Удалить профиль?',note('На телефоне будут удалены дневник, напоминания, фото и API-ключи профиля «'+esc(p.name)+'». Остальные профили и копии .ritm сохранятся.')+
+  btn('backup','Сначала создать копию','full outline')+
+  form('removeProfile',fld('name','Введи имя профиля для подтверждения','','text','required autocomplete="off"')+
+   note('Вернуть записи можно будет только из копии. Удаление ключа с телефона не отзывает его у провайдера.'),'Удалить профиль «'+esc(p.name)+'»')+
+  btn('hide','Отмена','full ghost'));
+ $('removeProfile').querySelector('button').className='danger full'
+}
+function removeLocalProfile(r){
+ if(!Ritm.removeProfile||r.name.trim()!==p.name)return toast('Имя не совпадает');
+ if(pending||voicePending||autoReply||restoreOptions)return toast('Сначала заверши текущее действие');
+ if(!confirm('Удалить «'+p.name+'» вместе со всеми записями на этом телефоне?'))return;
+ if(!Ritm.removeProfile(p.id))return toast('Удалить не удалось. Заверши перенос и попробуй снова.');
+ db.users=db.users.filter(user=>user!==p);
+ login();toast('Профиль удалён')
+}

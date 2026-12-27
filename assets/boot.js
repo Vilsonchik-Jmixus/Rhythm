@@ -11,6 +11,7 @@ render();
 if(p?.autoWatch)readWatch(today(),true);
 checkCoach();
 if(p?.returnLesson)checkLesson();
+offerTour();
 if(p?.autoBalance)refreshBalance(true);
 function writeFailure(){
  $('toast').hidden=true;$('writeProblem').hidden=false;
@@ -20,7 +21,7 @@ function writeFailure(){
 $('retrySave').addEventListener('click',()=>{
  if(!save())return;
  $('writeProblem').hidden=true;$('shade').inert=false;
- hide();render();toast('Изменения сохранены')
+ hide();render();toast('Изменения сохранены');offerTour(true)
 });
 $('cancelSave').addEventListener('click',()=>{
  if(confirm('Отменить несохранённые изменения и заново открыть дневник?'))location.reload()

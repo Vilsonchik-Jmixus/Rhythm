@@ -9,8 +9,9 @@ function average(values){
  return observed.length?observed.reduce((n,x)=>n+Number(x),0)/observed.length:null
 }
 function studyTitles(){
- const subjects=Object.fromEntries(p.studies.map(t=>[t.id,t.name]));
+ const subjects={...Object.fromEntries(p.studies.map(t=>[t.id,t.name]))};
  for(const [id,[title]] of Object.entries(topicInfo))if(!subjects[id])subjects[id]=title;
+ subjects.dev??='Программирование';
  return subjects
 }
 function weeklyStats(last=date){
@@ -20,7 +21,7 @@ function weeklyStats(last=date){
   study:days.map(d=>Object.values(d.study||{}).length?courseMins(d):null),
   move:days.map(d=>d.moves?.length||d.watch?.minutes!=null?training(d):null),
   sleep:days.map(d=>sleepOf(d)??null),
-  food:dates.map(s=>getDay(s).food?.length?total(s):null),
+  food:dates.map(s=>!p.hideNutrition&&getDay(s).food?.some(f=>f.k!=null)?total(s):null),
   walk:days.map(d=>d.steps!=null||d.watch?.steps!=null?stepsOf(d):null),
   water:days.map(d=>d.water??null),mood:days.map(d=>d.mood?.feel??null)
  };
@@ -56,6 +57,7 @@ function weekChart(dates,metric,unit){
  }).join('')}</div>`
 }
 function showStats(selected='study'){
+ if(p.hideNutrition&&selected==='food')selected='study';
  const report=weeklyStats(),{dates,metrics,subjects,finished,tasks}=report;
  const picked=metrics[selected],sumInstead=['study','move','walk'].includes(selected);
  const value=picked.count?fmt(sumInstead?picked.sum:picked.avg):'—';
@@ -66,14 +68,14 @@ function showStats(selected='study'){
   const yes=history.filter(x=>x==='yes').length,no=history.filter(x=>x==='no').length;
   const status=history.map((v,i)=>`<i class="h-${['yes','no'].includes(v)?v:'none'}" aria-label="${stamp(dates[i])} · ${v==='yes'?'да':v==='no'?'нет':'без оценки'}"></i>`).join('');
   return `<button type="button" class="week-habit" data-act="${h.tag?'quit:'+h.tag:'habit:'+h.id}">
-   <span class="split"><b>${esc(h.name)}</b><small>${yes} из ${yes+no||7}</small></span>
+   <span class="split"><b>${esc(h.name)}</b><small>${yes+no?yes+' из '+(yes+no):'Нет отметок'}</small></span>
    <span class="habit-strip">${status}</span></button>`
  }).join('');
  sheet('Неделя · '+stamp(dates[0])+' — '+stamp(date),
   `<section class="week-top"><div class="flex">${tagText('Риф · '+label)}<div class="big">${value} <small>${unit}</small></div>${note(headline)}</div>${reef(finished&&finished===tasks?'joy':'study','small-pet',true)}</section>`+
-  `<div class="metric-list">${Object.entries(metricNames).map(([id,[name]])=>btn('metric:'+id,name,id===selected?'selected':'')).join('')}</div>`+
+  `<div class="metric-list">${Object.entries(metricNames).filter(([id])=>id!=='food'||!p.hideNutrition).map(([id,[name]])=>btn('metric:'+id,name,id===selected?'selected':'')).join('')}</div>`+
   weekChart(dates,picked,unit)+
-  note('Прочерк означает отсутствие записи. Нажми на столбик, чтобы открыть день.')+
+  note((selected==='food'?'Сумма по блюдам с указанными калориями. ':'')+'Прочерк означает отсутствие записи. Нажми на столбик, чтобы открыть день.')+
   (tasks?rows(selectionRow('main:agenda','calendar','Выполнено дел · '+finished+' из '+tasks)):'')+
   (subjects.length?miniTitle('Время по предметам')+rows(subjects.map(t=>selectionRow('go:study',topicInfo[t.id]?.[1]||'code',t.title,fmt(t.mins)+' мин','purple')).join('')):'')+
   (habits?miniTitle('Привычки')+rows(habits)+note('Бирюзовый день — получилось. Персиковый — сегодня нет. Серый — пропуск или нет отметки.'):'')+
@@ -84,21 +86,34 @@ function habitStats(k){
  const history=days.flatMap(s=>events(getDay(s),k));
  const uses=history.filter(e=>e.n>0&&e.unit===unit);
  const urges=history.filter(e=>e.urge);
+ const paired=urges.filter(pairedUrge);
+ const pauses=paired.length?{count:paired.length,before:average(paired.map(e=>e.urge)),after:average(paired.map(e=>e.pause.after))}:null;
  const hours=[[0,6,'Ночью'],[6,12,'Утром'],[12,18,'Днём'],[18,24,'Вечером']];
- const windows=hours.map(([a,b,label])=>({label,count:urges.filter(e=>{const h=+(e.at||'').slice(11,13);return h>=a&&h<b}).length}));
+ const times=urges.map(e=>String(e.at||'').slice(11,13)).filter(h=>/^\d\d$/.test(h)).map(Number);
+ const windows=hours.map(([a,b,label])=>({label,count:times.filter(h=>h>=a&&h<b).length}));
  const primary=windows.sort((a,b)=>b.count-a.count)[0];
  const count=days.filter(s=>cleanDay(getDay(s),k)).length;
  const amount=sum(uses,'n'),cost=sum(history,'paid');
- return {days,count,amount,cost,urges:urges.length,common:primary.count>1&&primary.count>windows[1].count?primary.label:'',unit}
+ return {days,count,amount,cost,urges:urges.length,pauses,common:primary.count>1&&primary.count>windows[1].count?primary.label:'',unit}
 }
 function habitBreakdown(k){
- const report=habitStats(k),s=report.days[0];
- const days=report.days.map(day=>cleanDay(getDay(day),k)?'yes':consumed(getDay(day),k)?'no':'none');
+ const report=habitStats(k),s=report.days[0],pauses=report.pauses;
+ const tag=habitBy(k)?.id;
+ const days=report.days.map(s=>{
+  const d=getDay(s);
+  if(cleanDay(d,k))return 'yes';
+  return consumed(d,k)||d.habits?.[tag]==='no'?'no':'none'
+ });
+ const recorded=days.filter(day=>day!=='none').length;
  const why=report.common?report.common+' ты чаще отмечал тягу. Что в это время обычно происходит?':'Можно отмечать тягу отдельно, даже если ты ничего не употреблял.';
  return `<section class="habit-week"><div class="split"><h3>За 7 дней</h3><small>${stamp(s)} — ${stamp(date)}</small></div>
  <div class="habit-strip">${days.map(v=>`<i class="h-${v}"></i>`).join('')}</div>
- ${note('Дней без употребления · '+report.count+' из 7')}
+ ${note(recorded?'Дней без употребления · '+report.count+' из '+recorded+' с отметкой':'Пока нет отметок по дням')}
  <div class="stats"><div><small>${units[report.unit]}</small><b>${fmt(report.amount)}</b></div><div><small>Тяга</small><b>${report.urges}</b></div><div><small>Расход</small><b>${fmt(report.cost)} ₽</b></div></div>
+ ${pauses?`<div class="pause-dynamics">Тяга до и после паузы
+  <b>${fmt(pauses.before)} → ${fmt(pauses.after)} из 10</b>
+  <small>${pauses.count===1?'Одна запись с двумя оценками':'В среднем за '+pauses.count+' '+plural(pauses.count,['паузу','паузы','пауз'])}</small>
+ </div>`:''}
  ${note(why)}${btn('habitCoach:'+k,'Обсудить с Рифом','outline full')}</section>`
 }
 function insightClick(act,id){
@@ -109,7 +124,9 @@ function insightClick(act,id){
  case 'journalDay':date=id;journalFilter='all';go('journal');break;
  case 'habitCoach':{
   const a=habitStats(id);
-  askReef(`Помоги составить мягкий план на завтра. Привычка — ${kinds[id]}. За 7 дней в записях ${quantity(a.amount,a.unit)}, отмечено дней без употребления — ${a.count}, отметок тяги — ${a.urges}. Не делай выводов по пропущенным дням.${a.common?' Больше всего отметок тяги — '+a.common.toLowerCase()+'.':''}`,true);break}
+  const pair=a.pauses;
+  const ratings=pair?` Пауз с двумя оценками — ${pair.count}. В среднем до паузы тяга ${fmt(pair.before)} из 10, после — ${fmt(pair.after)} из 10.`:'';
+  askReef(`Помоги составить мягкий план на завтра. Привычка — ${kinds[id]}. За 7 дней в записях ${quantity(a.amount,a.unit)}, отмечено дней без употребления — ${a.count}, отметок тяги — ${a.urges}.${ratings} Не делай выводов по пропущенным дням.${a.common?' Больше всего отметок тяги — '+a.common.toLowerCase()+'.':''}`,true);break}
  default:return false;
  }
  return true

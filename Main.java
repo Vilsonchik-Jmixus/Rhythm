@@ -40,7 +40,24 @@ public class Main extends Activity {
   w.setWebViewClient(new LocalAssets(this){
    @Override public void onPageFinished(WebView v,String url){ready=true;showNotice();}
   });
-  w.setWebChromeClient(new WebChromeClient());
+  w.setWebChromeClient(new WebChromeClient(){
+   @Override public boolean onJsConfirm(WebView view,String url,String message,JsResult result){
+    if(!unlocked||isFinishing()||isDestroyed()||confirmation!=null){
+     result.cancel();return true;
+    }
+    AlertDialog dialog=new AlertDialog.Builder(Main.this)
+     .setTitle("Rhythm")
+     .setMessage(message)
+     .setPositiveButton("Продолжить",(d,k)->result.confirm())
+     .setNegativeButton("Отмена",(d,k)->result.cancel())
+     .setOnCancelListener(d->result.cancel()).create();
+    dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    dialog.setOnDismissListener(d->{if(confirmation==dialog)confirmation=null;});
+    confirmation=dialog;
+    dialog.show();
+    return true;
+   }
+  });
   w.addJavascriptInterface(this,"Ritm");
   w.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
   w.setSaveEnabled(false);
@@ -67,13 +84,16 @@ public class Main extends Activity {
   getIntent().removeExtra("notice");
   if(id>=0&&id<TITLES.length)emit("openNotice",""+id,"");
  }
- AlertDialog keyDialog;
+ AlertDialog keyDialog,confirmation;
  Button lock;
  final Voice voice=new Voice(this);
+ final ReefSpeech reader=new ReefSpeech(this);
+ @JavascriptInterface public void readAloud(String token,String text){runOnUiThread(()->reader.start(token,text));}
+ @JavascriptInterface public void stopReading(){runOnUiThread(reader::stop);}
  @JavascriptInterface public void transcribe(String id,String token){runOnUiThread(()->voice.start(id,token));}
  @JavascriptInterface public void finishVoice(){runOnUiThread(voice::stop);}
  @JavascriptInterface public void discardVoice(){runOnUiThread(voice::cancel);}
- protected void onDestroy(){voice.cancel();super.onDestroy();}
+ protected void onDestroy(){reader.stop();voice.cancel();super.onDestroy();}
  long pausedAt=-1;
  // Permission results can arrive before onResume. Wait for the foreground instead of a fixed delay.
  private Boolean microphoneGranted;
@@ -102,9 +122,11 @@ public class Main extends Activity {
   super.onPause();
   if(unlocked){
    pausedAt=android.os.SystemClock.elapsedRealtime();
+   reader.stop();
    if(voice.recording()){voice.cancel();emit("voiceCancelled","","");}
    unlocked=false;
    if(keyDialog!=null)keyDialog.dismiss();
+   if(confirmation!=null)confirmation.cancel();
    w.setVisibility(View.INVISIBLE);
    lock.setVisibility(View.VISIBLE);
   }
@@ -170,7 +192,39 @@ public class Main extends Activity {
  }
  @JavascriptInterface public String load(){return read("journal");}
  @JavascriptInterface public boolean save(String data){return write("journal",data);}
- boolean valid(String id){return id.matches("[a-z0-9]{5,40}");}
+ boolean valid(String id){return id!=null&&id.matches("[a-z0-9]{5,40}");}
+ // The encrypted journal is committed before cleaning up files specific to this profile.
+ @JavascriptInterface public synchronized boolean removeProfile(String id){
+  if(!unlocked||!valid(id)||transferring||voice.recording())return false;
+  try{
+   JSONObject journal=new JSONObject(read("journal"));
+   if(!id.equals(journal.optString("active")))return false;
+   JSONArray users=journal.getJSONArray("users");
+   java.util.Set<String> photos=new java.util.HashSet<>(),kept=new java.util.HashSet<>();
+   int selected=-1;
+   for(int i=0;i<users.length();i++){
+    JSONObject u=users.getJSONObject(i);
+    boolean deleting=id.equals(u.getString("id"));
+    if(deleting){if(selected!=-1)return false;selected=i;}
+    JSONObject days=u.getJSONObject("days");
+    java.util.Iterator<String> dates=days.keys();
+    while(dates.hasNext()){
+     String snap=days.getJSONObject(dates.next()).optString("snap");
+     if(valid(snap))(deleting?photos:kept).add(snap);
+    }
+   }
+   if(selected<0)return false;
+   users.remove(selected);
+   journal.put("active","");
+   if(!write("journal",journal.toString()))return false;
+   file("links"+id).delete();
+   file("api"+id).delete();
+   photos.removeAll(kept);
+   for(String photo:photos)file("snap"+photo).delete();
+   plan("[]");clearNotices();
+   return true;
+  }catch(Exception e){return false;}
+ }
   private final Connections keys=new Connections(this);
   @JavascriptInterface public String connections(String id){return unlocked?keys.summary(id):"{}";}
   @JavascriptInterface public void addConnection(String id,String type,String name,String url){
@@ -409,6 +463,9 @@ public class Main extends Activity {
     .setTimeoutAfter(3*60*60*1000L).setAutoCancel(true).setContentIntent(open).build());
   }catch(SecurityException ignored){}
  }
+ @JavascriptInterface public void clearNotices(){
+  if(unlocked)getSystemService(NotificationManager.class).cancelAll();
+ }
  @JavascriptInterface public void sampleNotice(){
   if(unlocked&&allowed())notifyNow(this,17);
  }
@@ -445,9 +502,16 @@ public class Main extends Activity {
 
   @JavascriptInterface public void demo(){runOnUiThread(()->startActivity(new Intent(this,Demo.class)));}
  public static class Demo extends Activity{
+  private WebView sample;
+  @Override public void onBackPressed(){
+   if(sample==null){finish();return;}
+   sample.evaluateJavascript(
+    "(()=>{if(!window.demoMode||typeof rhythmBack!=='function'||(zHidden()&&tab==='today'))return false;rhythmBack();return true})()",
+    result->{if(!"true".equals(result))finish();});
+  }
   public void onCreate(android.os.Bundle state){
    super.onCreate(state);
-   WebView sample=new WebView(this);
+   sample=new WebView(this);
    sample.setBackgroundColor(0xff080a0f);
    sample.getSettings().setAllowFileAccess(false);
    sample.getSettings().setAllowContentAccess(false);
@@ -503,7 +567,7 @@ public class Main extends Activity {
  @JavascriptInterface public void erasePhoto(String id){if(valid(id))file("snap"+id).delete();}
  char[] pass;
  String transferId;
- boolean transferring;
+ volatile boolean transferring;
  @JavascriptInterface public void transfer(String id,String password,boolean restore){
   runOnUiThread(()->{
    if(transferring||!valid(id)||password.length()<10){emit("transferResult",id,"busy");return;}

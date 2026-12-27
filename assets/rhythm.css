@@ -21,7 +21,7 @@ body{font-family:Golos,system-ui,sans-serif;line-height:1.42;font-size:15px;-web
 .subpage #top h2{font-size:18px;margin:0;text-align:center;letter-spacing:-.2px}
 #bar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;justify-items:center;max-width:560px;
  padding:7px 7px calc(7px + env(safe-area-inset-bottom));background:#10131a;border-color:#232936;box-shadow:none}
-#bar button{width:100%;font-size:12px;gap:4px;line-height:1.3;padding:6px;justify-content:center;min-height:58px;font-weight:500;letter-spacing:.01em}
+#bar button{white-space:nowrap;overflow-wrap:normal;width:100%;font-size:12px;gap:4px;line-height:1.3;padding:6px 2px;justify-content:center;min-height:58px;font-weight:500;letter-spacing:.01em}
 #bar svg{width:22px;height:22px;margin:0;stroke-width:1.75}
 #bar .speak{width:53px;min-height:53px;background:var(--aqua);border-radius:50%;color:#041417;padding:0}
 #bar .speak svg{width:25px;height:25px;stroke-width:2}
@@ -149,7 +149,7 @@ label,small,.muted{color:var(--dim);font-size:14px;font-weight:400;line-height:1
  background:var(--card);border:1px solid transparent;color:var(--cream);font-weight:400;margin:0 0 12px}
 .focus-cover{position:relative;background:linear-gradient(112deg,#273bc2 1%,#3d51ee 45%,#403daf 100%);border:none;isolation:isolate;color:#f8faff}
 .focus-cover>:not(.cover-waves){position:relative}
-.focus-cover .cover-waves{position:absolute;right:0;top:7%;height:65%;width:51%;color:#9ba3ff;opacity:.62;z-index:-1;pointer-events:none;stroke-width:1}
+.focus-cover .cover-waves{position:absolute;right:0;top:7%;height:65%;width:51%;color:#9ba3ff;opacity:.32;z-index:-1;pointer-events:none;stroke-width:1}
 .focus-cover .overline{color:#eaf2ff;font-size:11.5px}
 .focus-cover .icon{min-height:40px;margin:-11px -10px -11px 0;color:#fff}
 .focus-cover .icon svg,.plan-card .row>svg{stroke-width:3}
@@ -371,3 +371,48 @@ label,small,.muted{color:var(--dim);font-size:14px;font-weight:400;line-height:1
 .habit-week p{font-size:13px}
 .habit-week .stats{margin-bottom:15px}
 .habit-week .stats b{font-size:17px}
+.window-options{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.window-options .text-button{font-size:14px;min-height:44px;margin:0;padding:4px}
+#planPrefs .twin{align-items:flex-end}
+.wizard-page p.muted{color:var(--dim)}
+
+/* Large tap targets, even on smaller phones. */
+.habit-line{gap:4px}
+.habit-line .flex{display:flex;align-items:flex-start;flex-direction:column;text-align:left;padding:9px 5px 9px 0;gap:4px}
+.habit-line .flex strong,.tracker-control .choice-line{overflow-wrap:anywhere;line-height:1.28}
+.habit-line button.check{width:44px;height:44px;min-height:44px;flex:none}
+.habit-line .icon,.tracker-row .icon,#sheet .review-event .icon,.composer .icon,#top .icon{min-width:44px;width:44px;min-height:44px}
+#trackers .tracker-control{display:flex;align-items:center;border-bottom:1px solid var(--line);gap:4px}
+#trackers .tracker-control .choice-line{flex:1;min-width:0;border-bottom:0}
+#trackers .tracker-control:last-child{border-bottom:0}
+#trackers .order-pair{display:none}
+#trackers.changing-order .order-pair{display:flex}
+#trackers.changing-order .order-pair svg{transform:rotate(90deg)}
+#trackers.changing-order input{display:none}
+#trackers.changing-order .choice-line{pointer-events:none}
+#trackers.changing-order .choice-line .dot{display:none}
+#trackers.changing-order .order-pair button{min-width:44px}
+.home-tools{grid-template-columns:0.93fr 1.07fr}
+.home-tools button{gap:7px;padding-inline:4px}
+@media(max-width:355px){.home-tools button{font-size:13px}.home-tools button svg{width:17px}}
+
+/* Leave room for both the draft and the send button when a keyboard reduces the viewport. */
+.talk .composer textarea{max-height:clamp(42px,calc(100vh - 90px),104px);max-height:clamp(42px,calc(100dvh - 90px),104px)}
+@media(max-height:235px){
+ #shell.talk #top{display:none}
+ .talk .composer{margin-block:2px;max-height:calc(100dvh - 4px);overflow-y:auto}
+ .talk .composer .small-mode{min-height:32px;margin:0;padding:4px}
+ .talk .composer img{width:30px;height:30px}
+ #shell.talk #thread{padding:0}
+}
+
+button.read-aloud{min-height:44px;padding:4px 8px;display:flex;align-items:center;gap:7px;font-size:14px;color:#aab8cf;margin:1px auto 1px 0}
+.greet-text button.read-aloud{padding-inline:0;margin-top:-3px}
+.read-aloud svg{width:18px;height:18px}
+.speech-meter{color:#44efd7;height:20px;display:flex;align-items:center;gap:3px}
+.speech-meter i{width:3px;height:18px;border-radius:4px;background:currentColor;animation:voiceLevel .68s ease-in-out infinite}
+.speech-meter i:nth-child(2){height:12px;animation-delay:-.36s}
+.speech-meter i:nth-child(3){animation-delay:-.18s}
+.speech-meter i:nth-child(4){height:10px;animation-delay:-.53s}
+.speaking .home-pet::before,.speaking .reef-chat-top .reef::before{background:radial-gradient(ellipse,#0bbdbe5e,transparent 71%);animation:speakGlow 1.6s ease-in-out infinite}
+@keyframes speakGlow{0%,100%{opacity:.5}52%{opacity:1}}

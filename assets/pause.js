@@ -1,0 +1,109 @@
+'use strict';
+
+// Keep unsaved ratings and notes on this sheet only. Leaving the sheet discards the session.
+function urgeScale(name,amount,minimum,label){
+ return `<div class="urge-scale">
+  <div class="split"><label for="${name}Scale">${label}</label><b aria-hidden="true"><output for="${name}Scale">${amount}</output> / 10</b></div>
+  <input type="range" min="${minimum}" max="10" step="1" value="${amount}" name="${name}" id="${name}Scale">
+  <div class="split" aria-hidden="true"><small>${minimum?'Слабо':'Не тянет'}</small><small>Очень сильно</small></div>
+ </div>`
+}
+function bindUrgeScale(form){
+ const slider=form.querySelector('input[type="range"]');
+ const output=form.querySelector('output');
+ function syncRating(){
+  output.value=slider.value;
+  slider.setAttribute('aria-valuetext',slider.value+' из 10')
+ }
+ slider.addEventListener('input',syncRating);syncRating()
+}
+function urgeMemo(value=''){
+ return fld('memo','Что вызвало тягу?',value,'text','maxlength="250" placeholder="Можно пропустить" autocomplete="off"')
+}
+function urgePanel(){
+ if(date>today())return toast('Выбери сегодняшний или прошлый день');
+ const now=isToday();
+ sheet('Отметить тягу',tagText(kinds[quitMode]+' · '+stamp(date))+
+  form('urgeForm',urgeScale('urge',5,1,now?'Как сильно тянет?':'Как сильно тянуло?')+urgeMemo(),
+   'Записать без употребления')+
+  (now?btn('pauseReef',ic('pause')+' Побыть с Рифом · 1 мин','outline full row center')+
+   btn('support','Попросить поддержки в чате','full text-button'):''));
+ bindUrgeScale($('urgeForm'))
+}
+function beginUrgePause(){
+ const f=$('urgeForm');
+ if(!f||!isToday())return toast('Открой сегодняшнюю запись');
+ const state={profile:p.id,kind:quitMode,day:date,at:timestamp(),start:Date.now(),tick:performance.now(),
+  before:+f.elements.urge.value,memo:f.elements.memo.value};
+ const phrases=['Я рядом. Эта минута для тебя.','Какой цвет вокруг первым бросается в глаза?',
+  'Можно просто побыть здесь ещё немного.','Чего тебе хочется после паузы?'];
+ sheet('Побыть с Рифом',
+  `<section class="urge-break" id="urgeBreak">
+    <div class="urge-ring">
+     <svg aria-hidden="true" viewBox="0 0 180 180" fill="none" stroke-width="4">
+      <circle cx="90" cy="90" r="85" stroke="var(--line)"/>
+      <circle cx="90" cy="90" r="85" pathLength="60" stroke="var(--aqua)" stroke-dasharray="60" stroke-linecap="round"/>
+     </svg>
+     ${reef('listen','medium-pet')}
+     <div role="timer">1:00</div>
+    </div>
+    <h3 aria-live="polite"></h3>
+   </section>`+
+  btn('pauseEnd','Завершить паузу','action full')+btn('hide','Закрыть без записи','full ghost'));
+ const panel=$('urgeBreak'),timer=panel.querySelector('[role=timer]'),phrase=panel.querySelector('h3');
+ const ring=panel.querySelector('circle:last-child');
+ panel.session=state;
+ let last=-1;
+ function update(){
+  if(!panel.isConnected||!sameUrgeSession(state))return;
+  const left=60-urgeElapsed(state);
+  if(!left)return endUrgePause();
+  if(left!==last){
+   timer.textContent=left===60?'1:00':'0:'+String(left).padStart(2,'0');
+   timer.setAttribute('aria-label','До конца паузы · '+left+' '+plural(left,['секунда','секунды','секунд']));
+   ring.setAttribute('stroke-dashoffset',60-left);
+   const line=phrases[Math.floor((60-left)/15)];
+   if(line!==phrase.textContent)phrase.textContent=line;
+   last=left
+  }
+  setTimeout(update,250)
+ }
+ update()
+}
+function sameUrgeSession(state){
+ return state&&state.profile===p?.id&&state.kind===quitMode&&state.day===date
+}
+function urgeElapsed(state){
+ return Math.min(60,Math.floor(Math.max(Date.now()-state.start,performance.now()-state.tick,0)/1000))
+}
+function endUrgePause(){
+ const state=$('urgeBreak')?.session;
+ if(!sameUrgeSession(state))return;
+ state.seconds=urgeElapsed(state);
+ sheet('Как сейчас?',
+  `<div class="task-brief">
+   <div class="flex">${tagText(kinds[state.kind]+(state.seconds?' · '+state.seconds+' сек':''))}
+    <h3>До паузы · ${state.before} из 10</h3>${note('Любая оценка подходит.')}
+   </div>${reef('welcome','small-pet')}
+  </div>`+
+  form('pauseForm',urgeScale('after',state.before,0,'Тяга после паузы')+urgeMemo(state.memo),
+   'Сохранить обе оценки')+
+  btn('hide','Закрыть без записи','full ghost'));
+ const formEl=$('pauseForm');
+ formEl.session=state;
+ bindUrgeScale(formEl)
+}
+function saveUrgePause(values){
+ const state=$('pauseForm')?.session,after=Number(values.after);
+ if(!sameUrgeSession(state)||state.saved||!Number.isInteger(after)||after<0||after>10)return;
+ state.saved=true;
+ if(logUse(0,values.memo.trim(),0,state.before,state.at,{seconds:state.seconds,after}))toast('Оценки сохранены')
+}
+function pairedUrge(entry){
+ return entry.n===0&&Number.isFinite(entry.urge)&&entry.urge>=1&&entry.urge<=10&&
+  Number.isInteger(entry.pause?.after)&&entry.pause.after>=0&&entry.pause.after<=10
+}
+function urgeEntryLabel(entry){
+ if(pairedUrge(entry))return 'Тяга · '+fmt(entry.urge)+' → '+fmt(entry.pause.after)+' из 10';
+ return Number.isFinite(entry.urge)?'Тяга · '+fmt(entry.urge)+'/10':'Тяга'
+}

@@ -152,14 +152,31 @@ function habitStats(k){
  const urges=history.filter(e=>e.urge);
  const paired=urges.filter(pairedUrge);
  const pauses=paired.length?{count:paired.length,before:average(paired.map(e=>e.urge)),after:average(paired.map(e=>e.pause.after))}:null;
- const hours=[[0,6,'Ночью'],[6,12,'Утром'],[12,18,'Днём'],[18,24,'Вечером']];
- const times=urges.map(e=>String(e.at||'').slice(11,13)).filter(h=>/^\d\d$/.test(h)).map(Number);
- const windows=hours.map(([a,b,label])=>({label,count:times.filter(h=>h>=a&&h<b).length}));
- const primary=windows.sort((a,b)=>b.count-a.count)[0];
- const count=days.filter(s=>cleanDay(getDay(s),k)).length;
- const amounts=habitAmounts(history),recorded=days.filter(s=>['yes','no'].includes(habitDayStatus(getDay(s),k))).length;
+ // A series of taps on one date must not look like a recurring time of day.
+ const windows=['Ночью','Утром','Днём','Вечером'].map(label=>({label,days:new Set()}));
+ let count=0,skips=0,recorded=0,withoutAmount=0,lastEntry='',urgeDays=0,sharedDays=0;
+ for(const s of days){
+  const d=getDay(s),entries=events(d,k),status=habitDayStatus(d,k);
+  if(status==='yes')count++;
+  if(status==='skip')skips++;
+  if(status==='no'&&!entries.some(e=>e.n>0))withoutAmount++;
+  if(status==='yes'||status==='no')recorded++;
+  if(entries.length||status!=='none')lastEntry=s;
+  if(entries.some(e=>e.urge)){
+   urgeDays++;
+   if(status==='yes')sharedDays++
+  }
+  for(const e of entries){
+   if(!e.urge||typeof e.at!=='string'||!e.at.startsWith(s+'T')||!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.at.slice(11)))continue;
+   windows[Math.floor(+e.at.slice(11,13)/6)].days.add(s)
+  }
+ }
+ windows.sort((a,b)=>b.days.size-a.days.size);
+ const best=windows[0],commonDays=best.days.size>=3&&best.days.size>windows[1].days.size?best.days.size:0;
+ const amounts=habitAmounts(history),purchases=history.filter(e=>habitEntryType(e)==='purchase').length;
  const amount=sum(uses,'n'),cost=sum(history,'paid');
- return {days,count,amount,cost,amounts,recorded,urges:urges.length,pauses,common:primary.count>1&&primary.count>windows[1].count?primary.label:'',unit}
+ return {days,count,amount,cost,amounts,recorded,skips,withoutAmount,lastEntry,purchases,urges:urges.length,urgeDays,sharedDays,pauses,
+  common:commonDays?best.label:'',commonDays,unit}
 }
 function habitQuantity(report){
  return report.amounts.length?report.amounts.map(x=>quantity(x.n,x.unit)).join(' · '):
@@ -169,7 +186,7 @@ function habitBreakdown(k){
  const report=habitStats(k),s=report.days[0],pauses=report.pauses;
  const days=report.days.map(s=>habitDayStatus(getDay(s),k));
  const recorded=report.recorded;
- const why=report.common?report.common+' ты чаще отмечал тягу. Что в это время обычно происходит?':'Можно отмечать тягу отдельно, даже если ты ничего не употреблял.';
+ const why=report.common?report.common+' есть отметки тяги за '+recordedDays(report.commonDays)+'.':'Тягу можно отмечать отдельно от употребления.';
  return `<section class="habit-week"><div class="split"><h3>За 7 дней</h3><small>${stamp(s)} — ${stamp(date)}</small></div>
  <div class="habit-strip">${days.map(v=>`<i class="h-${v}"></i>`).join('')}</div>
  ${note(recorded?'Дней без употребления · '+report.count+' из '+recorded+' с отметкой':'Пока нет отметок по дням')}
@@ -179,7 +196,115 @@ function habitBreakdown(k){
   <b>${fmt(pauses.before)} → ${fmt(pauses.after)} из 10</b>
   <small>${pauses.count===1?'Одна запись с двумя оценками':'В среднем за '+pauses.count+' '+plural(pauses.count,['паузу','паузы','пауз'])}</small>
  </div>`:''}
- ${note(why)}${btn('habitCoach:'+k,'Обсудить с Рифом','outline full')}</section>`
+ ${note(why)}${date<=today()?btn('habitCoach:'+k,'Обсудить с Рифом','outline full'):''}</section>`
+}
+// Match only a complete request about one habit over a rolling week.
+// In particular, "хочу закурить" and "неделя без сигарет" are not requests.
+function habitReviewIntent(text){
+ if(typeof text!=='string'||text.length>160)return '';
+ const s=text.toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim()
+  .replace(/^риф[!, ]+/,'').replace(/[?!.…]+$/,'').replace(/,? пожалуйста$/,'').trim();
+ const query=s.replace(/ за (?:неделю|последнюю неделю|(?:последние )?(?:7|семь) дней)$/,'');
+ if(query===s)return '';
+ if(/^сколько (?:(?:я )?выкурил[а]? сигарет|сигарет (?:я )?выкурил[а]?)$/.test(query))return 'smoke';
+ if(/^сколько (?:(?:я )?выпил[а]? энергетиков|энергетиков (?:я )?выпил[а]?)$/.test(query))return 'drink';
+ if(/^сколько (?:(?:я )?выпил[а]? алкоголя|алкоголя (?:я )?выпил[а]?)$/.test(query))return 'alcohol';
+ const match=query.match(/^(?:(?:как (?:у меня |мои )?(?:дела )?|что у меня )с |(?:покажи |дай )?(?:итоги|разбор|статистик[ау]|отчет|сводк[ау]) (?:по )?|сколько (?:у меня )?(?:было )?(?:дней без |отметок тяги к ))(.+)$/);
+ if(!match)return '';
+ const topic=match[1];
+ if(/^вейп(?:а|ом|у)?$/.test(topic))return 'vape';
+ if(/^сигарет(?:ы|ам|ами)?$/.test(topic))return 'smoke';
+ if(/^энергетик(?:и|ам|ами|ов)?$/.test(topic))return 'drink';
+ if(/^алкогол(?:ь|ем|ю|я)$/.test(topic))return 'alcohol';
+ return ''
+}
+function habitReviewPeriod(report){
+ const begin=report.days[0],end=report.days.at(-1);
+ const year=s=>s.slice(0,4);
+ const changed=year(begin)!==year(end);
+ return stamp(begin)+(changed?' '+year(begin):'')+' — '+stamp(end)+(changed||year(end)!==year(today())?' '+year(end):'')
+}
+function habitReviewFacts(a){
+ const facts=[];
+ if(a.recorded)facts.push(['goals','Дни без употребления',a.count+' из '+a.recorded+' с отметкой']);
+ if(a.amounts.length)facts.push(['clock','По записям об употреблении',habitQuantity(a),
+  a.withoutAmount?'Ещё за '+recordedDays(a.withoutAmount)+' количество не указано.':'']);
+ else if(a.recorded>a.count)facts.push(['clock','Количество','Не указано']);
+ if(a.urges)facts.push(['wave','Отметки тяги',a.urges+' за '+recordedDays(a.urgeDays)]);
+ if(a.pauses){
+  const pair=a.pauses;
+  const title=pair.count===1?'До и после паузы':'До и после · в среднем за '+pair.count+' '+plural(pair.count,['паузу','паузы','пауз']);
+  facts.push(['pause',title,fmt(pair.before)+' → '+fmt(pair.after)+' из 10'])
+ }
+ if(a.cost)facts.push(['basket','Расходы по записям',rub(a.cost)]);
+ return facts.length?rows(facts.map(([glyph,label,value,caption])=>`<div class="week-fact">${dot(glyph,'purple')}<div class="flex">
+  <small>${esc(label)}</small><b>${esc(value)}</b>${caption?`<small>${esc(caption)}</small>`:''}</div></div>`).join('')):''
+}
+function habitReviewIdea(kind,a){
+ const step=isToday()&&personalStepText(kind);
+ const observation=a.common?a.common+' ты отмечал тягу в '+a.commonDays+' разных '+plural(a.commonDays,['день','дня','дней'])+'.':
+  a.sharedDays?'За '+recordedDays(a.sharedDays)+' есть обе отметки — «Тяга» и «Без употребления».':
+  !a.recorded&&a.urges?'Есть отметки тяги. По ним нельзя судить об употреблении.':
+  !a.recorded&&a.cost?'Есть расходы. Покупка сама по себе не говорит об употреблении.':
+  !a.recorded&&a.skips?'За неделю есть только отметки «Пропуск».':
+  !a.recorded?'За эти семь дней записей пока нет.':
+  a.recorded===7?'У тебя есть отметки за все семь дней.':'Есть отметки за '+recordedDays(a.recorded)+'. Остальные дни в расчёт не входят.';
+ if(!isToday()){
+  const action=a.lastEntry?btn('journalDay:'+a.lastEntry,'Открыть записи за '+stamp(a.lastEntry),'full action'):
+   btn('date','Выбрать другой день','full action');
+  return note(observation)+action
+ }
+ if(step)return note(observation)+personalStepReminder(kind);
+ if(a.urges)return note(observation+' Если сейчас тянет, можно сделать паузу без записи.')+
+  btn('quietSupport',ic('pause')+' Побыть с Рифом · 1 мин','action full');
+ return note(observation+' Можно записать, что помогает тебе в момент тяги.')+
+  btn('habitReviewStep','Записать свой шаг','action full')
+}
+function habitReviewPrompt(kind,a){
+ if(!a.recorded&&!a.urges&&!a.purchases)return '';
+ const lines=['Помоги выбрать один небольшой шаг без оценок и медицинских советов. Вот мои записи за семь дней в разделе «'+kinds[kind]+'».'];
+ if(a.recorded)lines.push('Дней без употребления — '+a.count+' из '+a.recorded+' с отметкой.');
+ if(a.amounts.length)lines.push('Записано — '+habitQuantity(a)+'.');
+ if(a.withoutAmount)lines.push('За '+recordedDays(a.withoutAmount)+' количество не указано.');
+ if(a.urges)lines.push('Отметок тяги — '+a.urges+'.');
+ if(a.purchases)lines.push('Покупок — '+a.purchases+'. По покупке нельзя судить об употреблении.');
+ lines.push('Пропуски не равны нулю. Не делай выводов о причинах или о днях без отметок.');
+ return lines.join('\n')
+}
+function habitModelAvailable(){
+ return !!(p&&activeAccount()&&Ritm.connected(p.id))
+}
+function openHabitReview(kind){
+ if(!p||!Object.hasOwn(kinds,kind))return false;
+ if(date>today()){
+  sheet('День впереди',note('Для разбора выбери сегодняшний или прошлый день.')+btn('date','Выбрать день','full action'));
+  return true
+ }
+ const report=habitStats(kind),model=habitModelAvailable()&&(report.recorded||report.urges||report.purchases);
+ const preview=model?btn('habitReviewAI','Подготовить вопрос для ИИ','outline full')+
+  note('Сначала покажу раздел и общие числа. Личный шаг, заметки и оценки пауз останутся на телефоне.'):'';
+ sheet(kinds[kind]+' · 7 дней',`<section id="habitReview">
+  <div class="week-top"><div class="flex">${tagText(ic('lock')+' Риф · на телефоне')}
+  <h3>${habitReviewPeriod(report)}</h3></div>${reef('listen','small-pet')}</div>
+  <section class="week-advice">${habitReviewIdea(kind,report)}</section>
+  ${habitReviewFacts(report)}${preview}
+  ${btn('quit:'+kind,'Открыть трекер','full ghost')}
+ </section>`);
+ $('habitReview').owner={profile:p.id,day:date,kind};
+ return true
+}
+function habitReviewAction(act){
+ const owner=$('habitReview')?.owner;
+ if(!owner||owner.profile!==p?.id||owner.day!==date||date>today())return;
+ const kind=owner.kind;
+ if(act==='habitReviewStep'){
+  if(!isToday()||personalStepText(kind))return openHabitReview(kind);
+  quitMode=kind;editPersonalStep(kind);
+  return
+ }
+ const text=habitModelAvailable()&&habitReviewPrompt(kind,habitStats(kind));
+ if(!text)return openHabitReview(kind);
+ askReef(text,true)
 }
 function insightClick(act,id){
  if(weekReviewClick(act,id))return true;
@@ -192,11 +317,8 @@ function insightClick(act,id){
  case 'metric':showStats(id);break;
  case 'weekCoach':if(!activeAccount()){weekReview();break}askReef('Разбери мою неделю без оценок и предложи одно небольшое изменение. Учти, что пропущенные дни не равны нулю.\n'+weekText(weeklyStats()),true);break;
  case 'journalDay':date=id;journalFilter='all';go('journal');break;
- case 'habitCoach':{
-  const a=habitStats(id);
-  const pair=a.pauses;
-  const ratings=pair?` Пауз с двумя оценками — ${pair.count}. В среднем до паузы тяга ${fmt(pair.before)} из 10, после — ${fmt(pair.after)} из 10.`:'';
-  askReef(`Помоги составить мягкий план на завтра. Привычка — ${kinds[id]}. За 7 дней в записях ${habitQuantity(a)}. ${a.recorded?'Дней без употребления · '+a.count+' из '+a.recorded+' с отметкой':'Отметок по дням нет'}, отметок тяги — ${a.urges}.${ratings} Не делай выводов по пропущенным дням.${a.common?' Больше всего отметок тяги — '+a.common.toLowerCase()+'.':''}`,true);break}
+ case 'habitCoach':openHabitReview(id);break;
+ case 'habitReviewStep':case 'habitReviewAI':habitReviewAction(act);break;
  default:return false;
  }
  return true

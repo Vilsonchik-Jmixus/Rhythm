@@ -82,5 +82,5 @@ function finishQuietSupport(){
  sheet('Пауза завершена',
   `<div class="task-brief"><div class="flex"><h3>Можно идти в своём темпе.</h3>
    ${note('Ничего не записано.')}</div>${reef('welcome','small-pet')}</div>`+
-  btn('hide','Вернуться в чат','action full')+btn('quietSupport','Ещё одна минута','outline full'))
+  btn('hide',tab==='chat'?'Вернуться в чат':'Закрыть','action full')+btn('quietSupport','Ещё одна минута','outline full'))
 }

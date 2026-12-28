@@ -1,6 +1,6 @@
 'use strict';
-// A single in-memory shopping list belongs to the active profile and exact
-// menu dates. Neither its checkmarks nor its estimates are diary records.
+// Calculations are temporary by default. A profile can keep one separate
+// snapshot when explicitly requested. Neither list writes to a daily menu.
 let combinedTrip=null;
 function resetCombinedShop(){combinedTrip=null}
 // The normal menu stores grams, including edible grams for eggs. Respect
@@ -134,6 +134,157 @@ function combinedTotal(list){
  if(!Number.isSafeInteger(known))return {error:'Проверь общую сумму.'};
  return {products,known:known/100,missing,checkout:missing?null:known/100,count,bought}
 }
+// This local change indicator only drives a warning. A saved list is a
+// snapshot and is never silently rebuilt, even if the menus still match.
+function shopStamp(value){
+ const text=JSON.stringify(value);
+ let code=0x811c9dc5;
+ for(let i=0;i<text.length;i++)code=Math.imul(code^text.charCodeAt(i),0x01000193);
+ return text.length.toString(36)+'-'+(code>>>0).toString(36)
+}
+function shopDayStamp(s){
+ const m=p.menus?.[s];
+ if(!Array.isArray(m?.items)||!Array.isArray(m.dishes))return '';
+ // Daily purchase checks have no effect on a separate shopping trip.
+ return shopStamp([s,m.people,m.budget,m.shop,
+  m.items.map(x=>[x?.id,x?.name,x?.unit,x?.pack,x?.packUnit,x?.price,x?.home,x?.homeUnit,...nutrients.map(k=>x?.[k])]),
+  m.dishes.map(d=>[d?.meal,d?.title,Array.isArray(d?.parts)&&d.parts.map(r=>[r?.item,r?.amount,r?.unit,r?.amountUnit])])])
+}
+// Store only the information needed for a separate, editable shopping list.
+// Quantities line up with selected dates. No account IDs, recipes, food
+// labels, raw menu versions or diary records are copied into the snapshot.
+function packSavedShop(t){
+ return {
+  version:1,days:[...t.days],range:[...t.range],budget:t.budget,
+  source:t.saved?[...t.source]:t.days.map(shopDayStamp),
+  rows:t.rows.map(row=>({
+   name:row.name,unit:row.unit,eggs:row.eggs,home:row.home,marked:row.marked,choice:row.choice,
+   uses:t.days.map(s=>row.uses.find(x=>x.day===s)?.qty||0),
+   offers:row.offers.map(o=>({pack:o.pack,price:o.price,shop:o.shop,days:[...o.days]}))
+  }))
+ }
+}
+function savedDemand(row){
+ return row.uses.reduce((sum,n)=>sum+Math.round(n*10),0)/10
+}
+function validateSavedShop(value){
+ const fields=(v,keys)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&
+  Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+ const dates=list=>Array.isArray(list)&&list.length>=2&&list.length<=7&&
+  list.every((s,i)=>validDate(s)&&(!i||s>list[i-1]));
+ const validMoney=n=>n===null||tripInteger(n,100)!=null&&Math.round(n*100)/100===n;
+ if(!fields(value,['version','days','range','budget','source','rows'])||value.version!==1)return false;
+ const {range,days,source,budget,rows}=value;
+ if(!dates(range)||range.some((s,i)=>shift(range[0],i)!==s)||!dates(days)||days.some(s=>!range.includes(s)))return false;
+ if(!Array.isArray(source)||source.length!==days.length||source.some(t=>typeof t!=='string'||!/^[0-9a-z]{1,7}-[0-9a-z]{1,7}$/.test(t)))return false;
+ if(!validMoney(budget)||budget>1000000*days.length||!Array.isArray(rows)||!rows.length||rows.length>1000)return false;
+ const used=new Set();
+ let sum=0;
+ for(const row of rows){
+  if(!fields(row,['name','unit','eggs','home','marked','choice','uses','offers']))return false;
+  const {name,unit,eggs,home,marked,choice,uses,offers}=row;
+  if(typeof name!=='string'||!name.trim()||name.length>160||!['г','мл','шт.'].includes(unit))return false;
+  if(typeof marked!=='boolean'||typeof eggs!=='boolean'||eggs&&(foodName(name)!=='яйца с2 · 10 шт.'||unit!=='г'))return false;
+  const quantity=n=>tripQuantity(n,{key:unit,scale:10})!=null&&Math.round(n*10)/10===n;
+  if(!quantity(home)||!Array.isArray(uses)||uses.length!==days.length||!uses.every(quantity))return false;
+  const need=savedDemand(row);
+  if(!quantity(need)||!need||!Array.isArray(offers)||!offers.length||offers.length>days.length)return false;
+  if(choice===null?home<need||offers.length<2:!Number.isInteger(choice)||choice<0||choice>=offers.length)return false;
+  const covered=new Set();
+  for(const o of offers){
+   if(!fields(o,['pack','price','shop','days'])||typeof o.shop!=='string'||o.shop.length>160||
+    !quantity(o.pack)||!o.pack||!validMoney(o.price)||o.price>1000000)return false;
+   if(!Array.isArray(o.days)||!o.days.length||o.days.length>days.length)return false;
+   for(const s of o.days){
+    if(!uses[days.indexOf(s)]||covered.has(s))return false;
+    covered.add(s);used.add(s)
+   }
+  }
+  if(uses.some((n,i)=>n&&!covered.has(days[i])))return false;
+  const line=tripLine({...row,need});
+  if(line.error||marked&&!line.packs)return false;
+  if(line.priceTotal!=null)sum+=Math.round(line.priceTotal*100)
+ }
+ return used.size===days.length&&Number.isSafeInteger(sum)
+}
+function readSavedShop(){
+ const value=p.savedShop;
+ const {days,range,budget,source,rows}=JSON.parse(JSON.stringify(value));
+ const groups=new Map();
+ for(const row of rows){
+  row.need=savedDemand(row);
+  row.uses=row.uses.flatMap((qty,i)=>qty?[{qty,day:days[i]}]:[]);
+  row.stocks=[{home:row.home,day:row.uses[0].day}];
+  const key=foodName(row.name);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(row)
+ }
+ for(const family of groups.values())for(const [i,row] of family.entries()){
+  row.variant=family.length>1?i+1:0;
+  row.unitsDiffer=family.some(t=>t.unit!==row.unit)
+ }
+ return {owner:p.id,origin:date,saved:true,version:shopStamp(value),source,days,range,budget,rows}
+}
+function openSavedShop(){
+ if(!validateSavedShop(p?.savedShop))return false;
+ tripList(readSavedShop());return true
+}
+function savedShopEntry(){
+ const v=p?.savedShop;
+ if(!validateSavedShop(v))return '';
+ const bought=v.rows.filter(r=>r.marked).length;
+ const count=v.rows.filter(r=>savedDemand(r)>r.home).length;
+ return btn('savedShop',ic('basket')+`<span class="flex">Список покупок<small>${tripDates(v.days)}</small>
+  <small>${count?'Взято · '+bought+' из '+count:'Всё есть дома'}</small></span>`+ic('arrow'),'trip-shortcut full')
+}
+function refreshSavedEntry(){
+ const el=$('savedShopEntry');
+ if(el)el.innerHTML=savedShopEntry()
+}
+function saveShop(t){
+ if(!tripGuard(t))return false;
+ const record=packSavedShop(t);
+ if(!validateSavedShop(record)){
+  toast('Проверь названия, суммы и упаковки. Список не сохранён.');return false
+ }
+ if(!t.saved&&p.savedShop){
+  const previous=validateSavedShop(p.savedShop)?p.savedShop:null;
+  const count=previous?.rows.filter(x=>x.marked).length||0;
+  const dates=previous?' за '+tripDates(previous.days):'';
+  if(!confirm('Заменить сохранённый список'+dates+'?'+(count?' Отметки «Взято» в нём исчезнут · '+count+'.':'')+
+   ' В профиле останется только новый список. Меню не изменятся.'))return false
+ }
+ if(!tripGuard(t))return false;
+ // Keep the ordinary write-failure flow. On failure the in-memory proposal
+ // can be retried, or discarded by reloading the last good profile.
+ p.savedShop=record;
+ if(!t.saved&&t===combinedTrip)combinedTrip=null;
+ if(!save())return false;
+ refreshSavedEntry();
+ if(t.saved)t.version=shopStamp(record);
+ else{openSavedShop();toast('Сохранено в «Меню и корзина»')}
+ return true
+}
+function deleteSavedShop(t){
+ if(!t?.saved||!tripGuard(t))return;
+ const count=t.rows.filter(x=>x.marked).length;
+ if(!confirm('Удалить список за '+tripDates(t.days)+'?'+(count?' Отметки «Взято» исчезнут · '+count+'.':'')+
+  ' Меню и дневные корзины не изменятся.'))return;
+ if(!tripGuard(t))return;
+ delete p.savedShop;
+ if(!save())return;
+ hide();refreshSavedEntry();toast('Список удалён. Меню сохранены.')
+}
+function tripNotice(t,changed){
+ if(!t.saved)return `<div class="trip-save">
+  <small>Временный список</small>
+  ${btn('tripSave',p.savedShop?'Заменить сохранённый':'Взять в магазин','outline')}
+ </div>`;
+ return (changed.length?`<div class="trip-changed" role="status"><b>Меню изменилось · ${tripDates(changed)}</b><br>
+  Здесь прежний список. Для пересчёта собери новый и проверь запасы.
+  ${btn('tripRebuild','Собрать заново','text-button full')}</div>`:'')+
+  note('Сохранено в профиле. Нажми продукт, чтобы уточнить цену или запас.')
+}
 // The date picker always previews actual menus. Missing and deselected dates
 // add no people, quantities or budget. A changed range starts a separate list.
 function tripMode(byDate){
@@ -146,12 +297,13 @@ const tripVersion=days=>JSON.stringify(days.map(s=>p.menus?.[s]||null));
 const tripAvailable=s=>!!p.menus?.[s]?.dishes?.length;
 const tripSame=(a,b)=>a?.owner===b.owner&&a?.origin===b.origin&&a?.version===b.version&&a?.range.join()===b.range.join()&&a?.days.join()===b.days.join();
 function tripValid(t){
- return !!t&&t.owner===p?.id&&t.origin===date&&t.version===tripVersion(t.range)
+ return !!t&&t.owner===p?.id&&t.origin===date&&(t.saved?
+  !!p?.savedShop&&t.version===shopStamp(p.savedShop):t.version===tripVersion(t.range))
 }
 function tripGuard(t){
  if(tripValid(t))return true;
  if(t===combinedTrip)resetCombinedShop();
- hide();toast('День или меню изменились. Проверь даты заново.');return false
+ hide();toast(t?.saved?'Список или профиль изменились. Открой список заново.':'День или меню изменились. Проверь даты заново.');return false
 }
 function tripDefault(){
  let start=date;
@@ -163,11 +315,11 @@ function selectTripDays(t=null,explanation=''){
  if(t&&!tripGuard(t))return;
  const {start,span}=t?{start:t.range[0],span:t.range.length}:tripDefault();
  const options=[2,3,4,5,6,7].map(n=>choose(String(n),n+' '+plural(n,['день','дня','дней']),String(span))).join('');
- sheet('Покупки по датам',tripMode(true)+(explanation?note(explanation):'')+
+ sheet('Покупки по датам',(kitchenNow()?tripMode(true):'')+(explanation?note(explanation):'')+
   form('shopDates',`<div class="trip-period">${fld('tripStart','Начало',start,'date','required max="9999-12-25"')}
    <label>Период<select name="tripSpan">${options}</select></label></div>
    <div id="tripDays" class="rows"></div><div id="tripDaysInfo" class="muted" role="status"></div>`,
-  'Проверить запасы')+(t&&tripValid(combinedTrip)?btn('tripList','Назад к списку','full ghost'):''));
+  'Проверить запасы')+(t&&(t.saved||tripValid(combinedTrip))?btn('tripList','Назад к списку','full ghost'):''));
  const f=$('shopDates');f.trip=t;f.owner=p.id;f.origin=date;
  const update=()=>{
   const start=f.elements.tripStart.value,span=+f.elements.tripSpan.value;
@@ -200,7 +352,7 @@ function startTrip(f){
  const plan=combinedPlan(p.menus||{},f.selected);
  if(plan.error)return toast(plan.error);
  const draft={...plan,owner:f.owner,origin:f.origin,range:f.range,version:f.version};
- const prior=[f.trip,combinedTrip].find(t=>t&&tripSame(t,draft));
+ const prior=f.trip?.saved?null:[f.trip,combinedTrip].find(t=>t&&tripSame(t,draft));
  showTripStock(prior?JSON.parse(JSON.stringify(prior)):draft)
 }
 function openTrip(){
@@ -221,7 +373,7 @@ function tripQty(row,n){
  return row.eggs&&n%42===0?fmt(n/42)+' шт.':fmt(n)+' '+row.unit
 }
 function tripScale(row){
- return row.eggs&&row.stocks.every(e=>e.home%42===0)?42:1
+ return row.eggs&&row.stocks.every(e=>e.home%42===0)&&row.offers.every(o=>o.pack%42===0)?42:1
 }
 function tripAmountInput(row,key,title,value,pack=false){
  const scale=tripScale(row),unit=scale===42?'шт.':row.unit;
@@ -244,7 +396,7 @@ function tripConflict(row){
  return `<small class="trip-warn">${row.unitsDiffer?'Разные единицы':'Разные этикетки'} · ${dates}</small>`
 }
 function tripLabel(row){
- if(p.hideNutrition||!row.variant||row.unit!=='г')return '';
+ if(p.hideNutrition||!row.variant||!row.label||row.unit!=='г')return '';
  if(row.label.every(v=>v==null))return 'Нет данных этикетки';
  return 'На 100 г · '+(row.label[0]??'—')+' ккал · '+foodUnits({m0:row.label[1],m1:row.label[2],m2:row.label[3]})
 }
@@ -285,7 +437,7 @@ function showTripStock(t){
   form('sharedStock',tripDefaultOffers(t)+rows(lines.map(tripStockRow).join(''),'trip-stock-list')+
    (lines.some(x=>x.home!==0)?btn('tripEmpty','Дома ничего нет','text-button full'):'')+
    '<div class="muted" id="tripStockInfo" role="status"></div>','Собрать список')+
-  btn('tripDates','Выбрать даты','full ghost'));
+  (t.saved?btn('tripList','Назад без изменений','full ghost'):btn('tripDates','Выбрать даты','full ghost')));
  const f=$('sharedStock');f.trip=t;
  f.elements.tripPrefer?.addEventListener('change',e=>{
   const s=e.target.value;
@@ -323,20 +475,22 @@ function acceptTrip(t){
  if(!tripGuard(t))return;
  const total=combinedTotal(t.rows);
  if(total.error)return toast(total.error);
- const same=tripSame(combinedTrip,t),keep=new Set();
+ const original=t.saved?readSavedShop():combinedTrip;
+ const same=tripSame(original,t),keep=new Set();
  let reset=0;
  // An edited price alone need not invalidate a check. A new pack, store,
  // count or date range must always be checked again by the person shopping.
- for(const [i,row] of (combinedTrip?.rows||[]).entries()){
+ for(const [i,row] of (original?.rows||[]).entries()){
   if(!row.marked)continue;
   const before=tripLine(row),after=total.products[i];
   if(same&&after?.packs===before.packs&&after?.offer?.pack===before.offer?.pack&&
    after?.offer?.shop===before.offer?.shop&&row.choice===after?.row.choice)keep.add(i);
   else reset++
  }
- if(reset&&!confirm((same?'Количество или упаковка изменились.':'Новый список заменит предыдущий.')+' Снять временные отметки · '+reset+'? Дневные корзины не изменятся.'))return;
+ if(reset&&!confirm((same?'Количество или упаковка изменились.':'Новый список заменит предыдущий.')+(t.saved?' Снять отметки «Взято» · ':' Снять временные отметки · ')+reset+'? Дневные корзины не изменятся.'))return;
  t.rows.forEach((row,i)=>row.marked=keep.has(i));
- combinedTrip=t;tripList()
+ if(t.saved){if(saveShop(t))tripList(t)}
+ else{combinedTrip=t;tripList()}
 }
 function tripBudget(t,total){
  const budget=t.budget,difference=budget==null?null:cash(budget-total.known);
@@ -396,24 +550,29 @@ function refreshTripChecks(t){
  if($('tripProgress'))$('tripProgress').textContent='Взято · '+taken+' из '+count;
  $('tripClear').hidden=!taken
 }
-function tripList(){
- const t=combinedTrip;
+function tripList(t=combinedTrip){
  if(!tripGuard(t))return;
  const total=combinedTotal(t.rows);
  if(total.error)return toast(total.error);
+ const changed=t.saved?t.days.filter((s,i)=>shopDayStamp(s)!==t.source[i]):[];
  sheet('Список покупок',`<div id="tripView">
   ${tripBudget(t,total)}
-  ${total.count?note('Список временный. Нажми продукт, чтобы уточнить цену или запас.'):''}
+  ${tripNotice(t,changed)}
+  ${!t.saved&&total.count?note('Нажми продукт, чтобы уточнить цену или запас.'):''}
   ${tripStoreRows(total.products)}
   <div id="tripClear" hidden>${btn('tripClear','Снять отметки','full text-button')}</div>
-  ${note('Отметки и правки не меняют меню. Они исчезнут при выходе из профиля или закрытии приложения.')}
+  ${note(t.saved?'Отметки и правки сохраняются в этом списке. Дневные меню и корзины не меняются.':
+    'Сохрани список в профиле, чтобы открыть его в «Меню и корзина» после перезапуска.')}
   ${btn('tripStock','Изменить запасы','full outline')}
-  ${btn('tripDates','Выбрать даты','full ghost')}
+  ${!t.saved?btn('tripDates','Выбрать даты','full ghost'):
+    (changed.length?'':btn('tripRebuild','Собрать заново по меню','full ghost'))+
+    btn('tripDelete','Удалить список','full ghost danger')}
  </div>`);
+ $('tripView').trip=t;
  refreshTripChecks(t)
 }
 function tripEdit(index){
- const t=combinedTrip;
+ const t=$('tripView')?.trip;
  if(!tripGuard(t))return;
  const row=t.rows[index],offer=row?.offers[row.choice];
  if(!offer)return;
@@ -453,12 +612,22 @@ function restoreTripProduct(f){
  item.focus({preventScroll:true});item.scrollIntoView({block:'nearest'})
 }
 function combinedClick(act,id){
+ const current=$('tripView')?.trip;
  switch(act){
+ case 'savedShop':if(!openSavedShop())toast('Сохранённого списка пока нет.');break;
+ case 'tripSave':if(current&&!current.saved)saveShop(current);break;
+ case 'tripDelete':deleteSavedShop(current);break;
+ case 'tripRebuild':
+  if(current?.saved)selectTripDays(current,'Соберу временный список по текущим меню. Сохранённый останется до явной замены.');
+  break;
  case 'combinedOpen':openTrip();break;
  case 'tripDates':selectTripDays($('sharedStock')?.trip||combinedTrip);break;
- case 'tripStock':if(tripGuard(combinedTrip))showTripStock(JSON.parse(JSON.stringify(combinedTrip)));break;
+ case 'tripStock':if(tripGuard(current))showTripStock(JSON.parse(JSON.stringify(current)));break;
  case 'tripList':{
-  const form=$('tripProduct');tripList();restoreTripProduct(form);break
+  const form=$('tripProduct')||$('sharedStock')||$('shopDates');
+  if(form?.trip?.saved){if(tripGuard(form.trip))openSavedShop()}
+  else tripList();
+  restoreTripProduct(form);break
  }
  case 'tripEdit':tripEdit(+id);break;
  case 'tripEmpty':{
@@ -468,14 +637,18 @@ function combinedClick(act,id){
   f.refreshTrip();break
  }
  case 'tripClear':
-  if(tripGuard(combinedTrip)&&confirm('Снять отметки только в этом списке?')){
-   combinedTrip.rows.forEach(x=>x.marked=false);refreshTripChecks(combinedTrip)
+  if(tripGuard(current)&&confirm('Снять отметки только в этом списке?')){
+   current.rows.forEach(x=>x.marked=false);
+   if(!current.saved||saveShop(current))refreshTripChecks(current)
   }
   break;
  case 'tripCheck':{
-  if(!tripGuard(combinedTrip))break;
-  const row=combinedTrip.rows[+id];
-  if(row&&tripLine(row).packs){row.marked=!row.marked;refreshTripChecks(combinedTrip)}
+  if(!tripGuard(current))break;
+  const row=current.rows[+id];
+  if(row&&tripLine(row).packs){
+   row.marked=!row.marked;
+   if(!current.saved||saveShop(current))refreshTripChecks(current)
+  }
   break
  }
  default:return false

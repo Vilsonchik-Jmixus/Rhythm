@@ -29,7 +29,8 @@ function chat(){
  const connected=activeAccount();
  const name=connected?'Текст　/　'+serviceName():'На телефоне · Подключить ИИ';
  const next=nextPlanned(date);
- const greeting=p.name==='Мой профиль'?'Привет!':'Привет, '+esc(p.name)+'!';
+ const nickname=profileCallName(p);
+ const greeting=!nickname||nickname==='Мой профиль'?'Привет!':'Привет, '+esc(nickname)+'!';
  const nudge=next?next.kind==='duo'&&next.subject&&!p.noLocal?'Передумал? Открой карточку или напиши «Лучше '+(next.subject==='music'?'английский':'музыка')+'».':'Открыть ближайшее дело?':
   p.dayPlans[date]?.rest?'Ты оставил день для себя. Я рядом.':(p.trainer?'Я Риф, твой тренер.':'Я Риф.')+' Что сделаем вместе?';
  const focus=next?btn(planAction(next),ic(taskGlyph(next))+'<span class="flex">'+esc(taskTitle(next))+' · '+next.time+'</span>'+ic('arrow'),'row active-lesson'):
@@ -237,6 +238,9 @@ function submitReef(){
  }
  if(supportFromChat(text))return;
  if(attachment||medical||coachDraft)return prepare();
+ if(shoppingRequest(text))return commandHere(openShopping);
+ const habit=!p.noLocal&&habitReviewIntent(text);
+ if(habit)return commandHere(()=>openHabitReview(habit));
  const change=changeDayIntent(text);
  if(change)return openChangeDay(change);
  if(reminderIntent.test(text))return reminderFromChat(text);

@@ -22,6 +22,7 @@ function restoreProfile(u,alarms){
  require(record(u)&&u.v2&&typeof u.name==='string'&&record(u.days)&&Array.isArray(u.quiet)&&u.quiet.length===2&&u.quiet.every(isClock));
  for(const k of ['habits','studies','messages','reminders','labs','visits'])require(objects(u[k]));
  if(u.foodLabels!=null)require(validFoodLabels(u.foodLabels));
+ if(u.savedShop!=null)require(validateSavedShop(u.savedShop));
  if(u.codePractice!=null)require(validCodePractice(u.codePractice));
  if(u.lessonTime!=null)require(validLessonClock(u.lessonTime));
  if(u.personalSteps!=null){
@@ -135,6 +136,29 @@ function discardRestoredPhotos(u){
   if(typeof d?.snap==='string'&&/^[a-f0-9]{32}$/.test(d.snap)&&!inUse.has(d.snap))Ritm.erasePhoto?.(d.snap)
  }
 }
+// Do not greet a person by a chain of generated backup suffixes. Legacy
+// names are recognised only by the four-character suffix of that profile ID.
+function profileCallName(u){
+ const name=u.name.trim();
+ if(Number.isSafeInteger(u.copyNumber)&&u.copyNumber>0&&name.endsWith(' · копия '+u.copyNumber))
+  return name.slice(0,name.lastIndexOf(' · копия ')).trim();
+ if(typeof u.id==='string'&&u.id.length>=4&&name.endsWith(' · копия '+u.id.slice(-4)))return name.replace(/(?: · копия [a-z0-9]{4})+$/i,'').trim();
+ return name
+}
+function restoredProfileName(u){
+ const root=profileCallName(u).replace(/\s+/g,' ')||'Мой профиль';
+ const names=new Set(db.users.map(v=>v.name.trim().toLocaleLowerCase('ru')));
+ for(let copy=0;copy<=names.size;copy++){
+  const suffix=copy?' · копия '+copy:'';
+  let name='';
+  for(const char of root){
+   if(name.length+char.length+suffix.length>64)break;
+   name+=char
+  }
+  name=name.trimEnd()+suffix;
+  if(!names.has(name.toLocaleLowerCase('ru')))return {name,copy}
+ }
+}
 window.transferResult=(id,val)=>{
  const alarms=!!(restoreOptions?.profile===id&&restoreOptions.alarms);
  if(val==='busy')return toast('Дождись окончания операции');
@@ -151,8 +175,10 @@ window.transferResult=(id,val)=>{
   return toast('Проверь пароль и файл резервной копии')
  }
  const detail=alarms?'Будут включены сохранённые напоминания.':'Напоминания останутся выключенными.';
- if(!confirmExit()||!confirm('Восстановить «'+u.name+'» как отдельный профиль? '+detail)){discardRestoredPhotos(u);return}
- u.id=uid();u.name=u.name+' · копия '+u.id.slice(-4);
+ const label=restoredProfileName(u);
+ if(!confirmExit()||!confirm('Восстановить «'+label.name+'» как отдельный профиль? '+detail)){discardRestoredPhotos(u);return}
+ u.id=uid();u.name=label.name;
+ if(label.copy)u.copyNumber=label.copy;else delete u.copyNumber;
  db.users.push(u);login(u.id);
  if(!$('writeProblem').hidden)return;
  toast(alarms?'Копия восстановлена вместе с напоминаниями.':'Копия восстановлена. Напоминания выключены.');

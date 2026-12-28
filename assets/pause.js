@@ -54,8 +54,14 @@ function togglePersonalStep(){
  const target=$('myStep');
  if(!target)return;
  const chat=$('supportChoice')?.options;
- const owner=chat?{profile:chat.profile,kind:chat.choices.length===1?chat.choices[0]:''}:$('urgeForm')?.owner;
- if(!owner||owner.profile!==p?.id||!chat&&owner.kind!==quitMode)return;
+ const review=$('habitReview')?.owner;
+ const owner=chat?{profile:chat.profile,kind:chat.choices.length===1?chat.choices[0]:''}:review||$('urgeForm')?.owner;
+ // Hiding must still work if a date changed while the app was in the background.
+ if(target.hidden){
+  if(!owner||owner.profile!==p?.id)return;
+  if(!chat&&(owner.day!==date||!isToday()))return;
+  if(!chat&&!review&&owner.kind!==quitMode)return
+ }
  const text=target.hidden?personalStepText(owner.kind):'';
  const button=target.previousElementSibling;
  target.textContent=text;target.hidden=!text;
@@ -104,13 +110,40 @@ function urgePanel(localOnly=false){
   form('urgeForm',urgeScale('urge',5,1,now?'Как сильно тянет?':'Как сильно тянуло?')+urgeMemo(),
    'Записать без употребления')+
   (now?btn('pauseReef',ic('pause')+' Побыть с Рифом · 1 мин','outline full row center'):'')+
-  (now&&!localOnly?btn('support','Попросить поддержки в чате','full text-button'):''));
- $('urgeForm').owner={profile:p.id,kind:quitMode};
+  (now&&!localOnly?`<button type="button" class="full text-button" data-act="support" aria-expanded="false" aria-controls="urgeHelp">Поддержка Рифа</button>
+    <section id="urgeHelp" class="week-advice" hidden></section>`:''));
+ $('urgeForm').owner={profile:p.id,day:date,kind:quitMode};
  bindUrgeScale($('urgeForm'))
+}
+// Keep the unsaved rating and note in the form. Support never adds a chat
+// message, creates a habit or starts a request.
+function showUrgeHelp(open){
+ const target=$('urgeHelp'),owner=$('urgeForm')?.owner;
+ if(!target||!sameUrgeSession(owner)||!isToday())return;
+ const show=open??target.hidden;
+ target.hidden=!show;
+ const button=target.previousElementSibling;
+ button.setAttribute('aria-expanded',String(show));
+ button.textContent=show?'Скрыть поддержку':'Поддержка Рифа';
+ if(!show){target.replaceChildren();return}
+ target.innerHTML=`<div class="task-brief"><div class="flex">${tagText('Риф · на телефоне')}
+  <h3>Я рядом.</h3></div>${reef('listen','small-pet')}</div>
+  <p>Если хочешь, отложи решение на минуту. Оглянись и найди три предмета одного цвета.</p>
+  <small>Оценка и заметка пока не сохранены.</small>`+
+  (habitModelAvailable()?btn('urgeQuestion','Подготовить вопрос для ИИ','outline full')+note('Вопрос будет без оценки и заметки.'):'');
+ target.scrollIntoView({block:'nearest'})
+}
+function prepareUrgeQuestion(){
+ const f=$('urgeForm'),owner=f?.owner;
+ if(!sameUrgeSession(owner)||!isToday()||$('urgeHelp')?.hidden!==false)return;
+ if(!habitModelAvailable())return showUrgeHelp(true);
+ if((f.elements.memo.value.trim()||f.elements.urge.value!=='5')&&!confirm('Закрыть оценку и заметку без сохранения? Они не попадут в вопрос.'))return;
+ const wish={vape:'попарить',smoke:'закурить',drink:'энергетика',alcohol:'алкоголя'}[owner.kind];
+ askReef('Сейчас мне хочется '+wish+'. Помоги переждать ближайшие несколько минут, без осуждения.',true)
 }
 function beginUrgePause(){
  const f=$('urgeForm');
- if(!f||!isToday())return toast('Открой сегодняшнюю запись');
+ if(!sameUrgeSession(f?.owner)||!isToday())return toast('Открой сегодняшнюю запись');
  runReefPause({profile:p.id,kind:quitMode,day:date,at:timestamp(),
   before:+f.elements.urge.value,memo:f.elements.memo.value})
 }
@@ -130,7 +163,7 @@ function runReefPause(state){
     </div>
     <h3 aria-live="polite"></h3>
    </section>`+
-  btn('pauseEnd','Завершить паузу','action full')+btn('hide',state.quiet?'Вернуться в чат':'Закрыть без записи','full ghost'));
+  btn('pauseEnd','Завершить паузу','action full')+btn('hide',state.quiet&&tab==='chat'?'Вернуться в чат':'Закрыть без записи','full ghost'));
  const panel=$('urgeBreak'),timer=panel.querySelector('[role=timer]'),phrase=panel.querySelector('h3');
  const ring=panel.querySelector('circle:last-child');
  panel.session=state;

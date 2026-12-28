@@ -57,3 +57,14 @@
 .step-reminder button{width:100%;min-height:48px;color:var(--aqua);background:transparent}
 .step-reminder button svg{flex:none;width:19px;height:19px}
 .step-reminder p{margin:0;padding:0 16px 16px;font-weight:550;line-height:1.45;text-align:center;overflow-wrap:anywhere}
+#habitReview .overline{display:flex;align-items:center;gap:6px}
+#habitReview .overline svg{width:16px;height:16px;flex:none}
+#habitReview .week-fact b{overflow-wrap:anywhere}
+#habitReview .week-advice .step-reminder p{margin:0}
+#habitReview .week-advice .step-reminder{background:#102329}
+#urgeHelp{margin:6px 0}
+#urgeHelp .task-brief{margin:0 0 6px}
+#urgeHelp h3{margin:6px 0}
+#urgeHelp .muted{color:var(--dim);margin:8px 0 0;font-size:13px}
+#urgeHelp .small-pet,#habitReview .small-pet{width:clamp(72px,23vw,95px)}
+@media(max-width:355px){#habitReview .week-advice p,#urgeHelp p{font-size:15px}}

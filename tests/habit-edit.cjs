@@ -149,6 +149,8 @@ async function exercise(browser,width,large,kind,unit){
   assert.equal((await current(pair.id)).note,'')
   await status('yes')
   await click('habitCoach:'+kind)
+  assert.equal(await run(()=>draft),'')
+  assert(!(await page.textContent('#habitReview')).includes(privateNote))
   assert(!JSON.stringify(await run(()=>({draft,sent,timerList,messages:p.messages}))).includes(privateNote))
   assert.deepEqual(await run(()=>sent),[])
   assert.deepEqual(errors,[])

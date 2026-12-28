@@ -278,6 +278,7 @@ function settings(){
     selectionRow('nutritionNumbers','diary',p.hideNutrition?'Показывать калории и БЖУ':'Скрыть калории и БЖУ','Питание, дневник и обзор недели')+
     selectionRow('alerts','bell','Напоминания','Тихие часы и проверка','purple')+
     selectionRow('sync','health','Health Connect','Импорт с часов')+
+    (Ritm.pinReef?selectionRow('homeHelp','home','На главный экран','Виджет и ярлыки Android','purple'):'')+
     selectionRow('hub','book','Все разделы'))+
   '<details><summary>Чат и подсказки</summary>'+
     btn('profileDraft','Настроить профиль через чат','outline full')+btn('trainer','Команды тренера','full')+
@@ -287,9 +288,9 @@ function settings(){
     note('Все профили доступны после разблокировки Android. Дневник и ключи зашифрованы. При удалении приложения данные исчезнут. Ключи в копию не входят.')+
     btn('backup','Создать копию','full outline')+btn('recover','Восстановить в новый профиль','full')+
     (Ritm.removeProfile?btn('removeLocal','Удалить этот профиль','ghost danger full'):'')+'</details>'+
-  miniTitle('Обновления')+note('Rhythm 3.5.0 · Перед установкой проверяются подпись, пакет и версия.')+
+  miniTitle('Обновления')+note('Rhythm 3.6.0 · Перед установкой проверяются подпись, пакет и версия.')+
   btn('update','Проверить обновления','full action')+'<div role="status" id="updateInfo"></div>'+btn('repo',esc(db.repo),'full ghost')+
-  btn('showTour','Где какие кнопки?','outline full')+btn('guide:0','Как пользоваться Rhythm','full')+note('Напоминания включены для открытого профиля. Автоматической синхронизации с другими устройствами нет.'))
+  btn('showTour','Где какие кнопки?','outline full')+btn('guide:0','Как пользоваться Rhythm','full')+note('Уведомления приходят только для выбранного профиля, если их разрешить. Данные не синхронизируются между устройствами.'))
 }
 
 function repository(){
@@ -407,6 +408,8 @@ document.addEventListener('click',e=>{
  if(wizardClick(act,id)||nudgeClick(act,id)||hoursClick(act,id,b)||codePracticeClick(act,id)||projectClick(act,id)||insightClick(act,id)||rhythmClick(act,id,n,b)||planClick(act,id)||dayClick(act,id)||connectionClick(act,id)||supportChatClick(act,id)||foodClick(act,id,n)||reefChatClick(act,id,n))return;
  const d=day();
  switch(act){
+ case 'homeHelp':homeHelp();break;
+ case 'pinReef':Ritm.pinReef();break;
  case 'logout':if(confirmExit())login();break;
  case 'discardVoice':Ritm.discardVoice();voiceCancelled();break;
  case 'voice':voiceInput();break;

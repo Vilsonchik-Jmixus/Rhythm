@@ -29,6 +29,7 @@ public class Main extends Activity {
   "Время для дела из плана", "У тебя напоминание о заметке", "Загляни в свой план", "Время для короткого занятия", "Что сегодня по настроению? Выберем предмет."};
  public void onCreate(android.os.Bundle b){
   super.onCreate(b);
+  launchHandled=b!=null&&b.getBoolean("launchHandled",false);
   getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);
   getWindow().setStatusBarColor(0xff080a0f);
   getWindow().setNavigationBarColor(0xff10131a);
@@ -69,17 +70,29 @@ public class Main extends Activity {
   lock.setOnClickListener(v->{checkingLock=false;unlock();});
   root.addView(lock,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
   setContentView(root);
+  ReefWidget.publishShortcuts(this);
   if(b==null)new File(getCacheDir(),"photo.jpg").delete();
  }
 
  volatile boolean unlocked;
- boolean checkingLock,started,ready;
+ boolean checkingLock,started,ready,launchHandled;
+ @Override protected void onSaveInstanceState(android.os.Bundle state){
+  super.onSaveInstanceState(state);
+  // Persist one bit, never the active profile, note, or pending action.
+  state.putBoolean("launchHandled",launchHandled);
+ }
  @JavascriptInterface public boolean active(){return unlocked;}
  protected void onNewIntent(Intent i){
-  super.onNewIntent(i);setIntent(i);showNotice();
+  super.onNewIntent(i);setIntent(i);launchHandled=false;showNotice();
  }
  void showNotice(){
-  if(!ready||!unlocked)return;
+  if(!ready||!unlocked||launchHandled)return;
+  launchHandled=true;
+  // A task restored from Recents may include its original shortcut or notification.
+  // Never replay it after process death. A new tap will arrive via onNewIntent.
+  if((getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)!=0)return;
+  String home=ReefWidget.destination(getIntent().getAction());
+  if(!home.isEmpty())getIntent().setAction(Intent.ACTION_MAIN);
   int id=getIntent().getIntExtra("notice",-1);
   String ref=getIntent().getStringExtra("noticeRef");
   long at=getIntent().getLongExtra("noticeAt",0);
@@ -90,11 +103,17 @@ public class Main extends Activity {
   getIntent().removeExtra("noticeRef");
   // A launch intent can only open a review. Mutations need another tap after unlock.
   if(id>=0&&id<TITLES.length)emit("openNotice",""+id,noticeRef(ref),at,action>=1&&action<=3?action:0);
+  else if(!home.isEmpty())emit("openHomeAction",home,"");
  }
  AlertDialog keyDialog,confirmation;
  Button lock;
  final Voice voice=new Voice(this);
  final ReefSpeech reader=new ReefSpeech(this);
+ @JavascriptInterface public void pinReef(){
+  runOnUiThread(()->{
+   if(unlocked&&!ReefWidget.requestPin(this))emit("showWidgetGuide","","");
+  });
+ }
  @JavascriptInterface public void readAloud(String token,String text){runOnUiThread(()->reader.start(token,text));}
  @JavascriptInterface public void stopReading(){runOnUiThread(reader::stop);}
  @JavascriptInterface public void transcribe(String id,String token){runOnUiThread(()->voice.start(id,token));}

@@ -168,6 +168,10 @@ async function exercise(browser,width,large){
   assert.deepEqual(await run(()=>sent),[])
   // A deliberately approved mock request with history and health must omit both step and memo.
   await click('habitCoach:smoke')
+  checkPrivate(await page.innerText('#habitReview'))
+  await click('revealPersonalStep')
+  assert.equal(await page.textContent('#myStep'),edited)
+  await click('habitReviewAI')
   checkPrivate(await page.inputValue('#draft'))
   await click('send');await page.check('#ctx')
   await page.click('#sheet details.optional > summary');await page.check('#healthData')

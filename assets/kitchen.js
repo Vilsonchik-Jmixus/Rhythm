@@ -345,7 +345,7 @@ function kitchenView(menu){
 }
 function kitchenPage(){
  const menu=kitchenNow();
- return dateSelector()+(menu?kitchenView(menu):
+ return dateSelector()+'<div id="savedShopEntry">'+savedShopEntry()+'</div>'+(menu?kitchenView(menu):
   `<div class="empty-day kitchen-intro">${reef('study','medium-pet',true)}<h2>Что есть на кухне?</h2>${note('Выбери продукты и бюджет. Я подскажу, что приготовить и сколько докупить.')}</div>
   ${btn('mealIdeas',ic('food')+' Идеи из моих продуктов','action full')}
   ${btn('menuAI',ic('wave')+' Обсудить меню с ИИ','row center full')}

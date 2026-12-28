@@ -51,6 +51,7 @@ try {
     $env:JAVA_HOME = $JavaHome
     $env:Path = "$JavaHome\bin;$bin;$previousPath"
     New-Item -ItemType Directory -Force -Path "$build/classes", (Split-Path -Parent $Output) | Out-Null
+    Copy-Item -LiteralPath 'res' -Destination "$build/res" -Recurse
     New-Item -ItemType Directory -Force -Path "$build/res/drawable-nodpi" | Out-Null
     Copy-Item -LiteralPath 'assets/art/reef.png' -Destination "$build/res/drawable-nodpi/reef.png"
     # aapt 1 cannot open a platform archive via a non-ASCII Windows path.
@@ -58,10 +59,11 @@ try {
         Copy-Item -LiteralPath $android -Destination "$build/android.jar"
         $android = "$build/android.jar"
     }
-    Invoke-RhythmBuildStep aapt.exe package -f -M AndroidManifest.xml -I $android -S res -S "$build/res" -A assets -F "$build/base.apk"
+    New-Item -ItemType Directory -Force -Path "$build/generated" | Out-Null
+    Invoke-RhythmBuildStep aapt.exe package -m -J "$build/generated" -f -M AndroidManifest.xml -I $android -S "$build/res" -A assets -F "$build/base.apk"
     $sources = Get-ChildItem -File -Filter '*.java' | Where-Object { $_.Name -notlike '*Test.java' } |
         ForEach-Object { $_.Name }
-    Invoke-RhythmBuildStep javac.exe -encoding UTF-8 -source 8 -target 8 -bootclasspath "$android;$bin\core-lambda-stubs.jar" -d "$build/classes" @sources
+    Invoke-RhythmBuildStep javac.exe -encoding UTF-8 -source 8 -target 8 -bootclasspath "$android;$bin\core-lambda-stubs.jar" -d "$build/classes" "$build/generated/fit/ritm/daily/R.java" @sources
     Invoke-RhythmBuildStep jar.exe cf "$build/src.jar" -C "$build/classes" .
     Invoke-RhythmBuildStep d8.bat --lib $android --min-api 26 --output $build "$build/src.jar"
     Push-Location $build

@@ -1,0 +1,12 @@
+<resources>
+    <string name="reef_widget">Риф</string>
+    <string name="quick_title">Rhythm</string>
+    <string name="quick_chat">Чат с Рифом</string>
+    <string name="quick_food">Еда</string>
+    <string name="quick_note">Заметка</string>
+    <string name="quick_shop">Покупки</string>
+    <string name="quick_food_full">Добавить еду</string>
+    <string name="quick_note_full">Создать заметку</string>
+    <string name="quick_shop_full">Открыть покупки</string>
+    <string name="quick_description">Чат, еда, заметки и покупки. Личные данные видны только в приложении.</string>
+</resources>

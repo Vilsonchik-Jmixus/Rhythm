@@ -1,0 +1,8 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item><shape android:shape="rectangle">
+    <gradient android:angle="0" android:startColor="#101521" android:centerColor="#131C36" android:endColor="#212E66"/>
+    <stroke android:width="1dp" android:color="#3AFFFFFF"/>
+    <corners android:radius="26dp"/>
+  </shape></item>
+  <item android:top="8dp" android:bottom="12dp" android:drawable="@drawable/quick_wave"/>
+</layer-list>

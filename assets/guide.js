@@ -40,6 +40,7 @@ function storeProfile(r){
   const name=r.nickname.trim();
   if(!name)return toast('Укажи имя профиля');
   if(db.users.some(other=>other!==p&&other.name.toLowerCase()===name.toLowerCase()))return toast('Такой профиль уже есть');
+  if(name!==p.name)delete p.copyNumber;
   p.name=name
  }
  p.body??={};

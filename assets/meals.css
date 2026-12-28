@@ -278,3 +278,14 @@
  .trip-line>span{grid-column:2;text-align:left;color:var(--aqua)}
  .trip-line .check{grid-row:1/3}
 }
+/* A saved shopping trip is accessible on any kitchen date. */
+#savedShopEntry:empty{display:none}
+.trip-shortcut{display:flex;align-items:center;text-align:left;gap:12px;padding:13px 15px;margin:6px 0 15px;background:#10292d;color:var(--cream);border:1px solid #265550}
+.trip-shortcut small{display:block;color:#b8d5d6;font-size:13px;font-weight:450;margin-top:3px}
+.trip-shortcut svg{color:var(--aqua)}
+.trip-save{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;margin:12px 0 4px}
+.trip-save .outline{font-size:14px;min-height:44px;padding:8px 13px}
+.trip-save small{font-size:13px}
+.trip-changed{margin-top:12px;font-size:14px;color:#ffe0b6;border-left:3px solid #ffbd7d;padding:2px 0 0 12px}
+.trip-changed .text-button{margin-top:3px;text-align:left;min-height:44px}
+#tripView .danger{color:#ffb4ad}

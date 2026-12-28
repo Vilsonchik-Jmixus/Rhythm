@@ -579,7 +579,8 @@ function extraClick(act,id,n){
  case 'urge':urgePanel();break;
  case 'pauseReef':beginUrgePause();break;
  case 'pauseEnd':endUrgePause();break;
- case 'support':askReef('Сейчас мне хочется '+({vape:'попарить',smoke:'закурить',drink:'энергетика',alcohol:'алкоголя'})[quitMode]+'. Помоги переждать ближайшие несколько минут, без осуждения.',true);break;
+ case 'support':showUrgeHelp();break;
+ case 'urgeQuestion':prepareUrgeQuestion();break;
  case 'delUse':deleteHabitEntry(id);break;
  case 'restoreUse':case 'dropUse':deleteHabitEntry(id,act==='restoreUse');break;
  case 'body':body();break;
@@ -616,7 +617,10 @@ function extraForm(id,r){
  case 'consumeForm':submitConsumption(r);break;
  case 'habitEdit':saveHabitEdit(r);break;
  case 'personalStepEdit':savePersonalStep(r);break;
- case 'urgeForm':if(date>today())return toast('Дата ещё не наступила');logUse(0,r.memo.trim(),0,+r.urge);break;
+ case 'urgeForm':
+  if(!sameUrgeSession($('urgeForm')?.owner))return;
+  if(date>today())return toast('Дата ещё не наступила');
+  logUse(0,r.memo.trim(),0,+r.urge);break;
  case 'pauseForm':saveUrgePause(r);break;
  case 'moodForm':d.mood={...r,time:secondsNow(),feel:+r.feel,stress:+r.stress,energy:+r.energy};save();render();mood();break;
  case 'measures':if(r.lift&&!r.exercise.trim())return toast('Укажи упражнение');

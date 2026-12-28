@@ -137,18 +137,20 @@ function resumeNotices(){
  if(!p||noticeBlocked())return;
  if(waitingNotices.length){
   const notice=waitingNotices.shift();
-  if(notice.profile===p.id&&Date.now()-notice.at<3*3600000)showDailyNotice(notice.type,notice.ref,notice.due);
+  if(notice.profile===p.id&&Date.now()-notice.at<3*3600000)showDailyNotice(notice.type,notice.ref,notice.due,notice.action);
   return
  }
  if(lessonOnReturn){lessonOnReturn=false;checkLesson()}
 }
-function queueDailyNotice(type,ref,due=0){
+function queueDailyNotice(type,ref,due=0,action=0){
  if(!p||needsSetup()||!/^\d{1,2}$/.test(type)||+type>19)return;
  if(ref&&!/^[a-z0-9]{5,40}$/i.test(ref))return;
  if(tour)endTour();
- if(!noticeBlocked())return showDailyNotice(String(type),ref,due);
- if(!waitingNotices.some(n=>n.type===type&&n.ref===ref)){
-  waitingNotices.push({type:String(type),ref,due,at:Date.now(),profile:p.id});
+ if(!noticeBlocked())return showDailyNotice(String(type),ref,due,action);
+ const queued=waitingNotices.find(n=>n.type===String(type)&&n.ref===ref);
+ if(queued)Object.assign(queued,{due,action,at:Date.now()});
+ else{
+  waitingNotices.push({type:String(type),ref,due,action,at:Date.now(),profile:p.id});
   waitingNotices=waitingNotices.slice(-12)
  }
  toast('Открою напоминание, когда ты закончишь ввод.')

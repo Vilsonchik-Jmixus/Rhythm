@@ -27,6 +27,7 @@ async function run(){
   await scenario(browser,'first-day',{access:false},async({page,click,field,submit,snap,active,run,day,prefix})=>{
    await snap('welcome')
    await field('reefName','Саша')
+   await click('area:duo')
    await click('area:project')
    await click('wizardNext')
    await click('subject:chess')

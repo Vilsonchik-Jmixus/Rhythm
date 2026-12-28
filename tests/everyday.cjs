@@ -55,7 +55,7 @@ task('windows',{access:false},async({click,field,submit,active,run,page,snap})=>
  assert.deepEqual(await run(()=>[day().study.math,day().lessons.length]),[0,0])
 })
 task('later-subject',{},async({click,field,submit,active,run,page})=>{
- await click('wizardNext')
+ await click('area:duo');await click('wizardNext')
  await click('subject:none')
  await field('time','11:25')
  await submit('planPrefs')
@@ -78,7 +78,7 @@ task('later-subject',{},async({click,field,submit,active,run,page})=>{
  assert.deepEqual(await run(()=>timerList.map(x=>[x.type,x.skip])),[[19,today]])
 })
 task('keep-undecided',{},async({click,submit,field,page,run,active})=>{
- await click('wizardNext');await click('subject:none');await submit('planPrefs')
+ await click('area:duo');await click('wizardNext');await click('subject:none');await submit('planPrefs')
  await click('draftTask:0')
  assert.equal(await page.inputValue('#taskEdit [name=subject]'),'')
  await field('time','15:00')
@@ -231,7 +231,7 @@ task('busy',{},async({click,field,submit,run})=>{
 })
 task('late',{instant:'2026-04-14T23:58:00+03:00',skipTour:false},async({click,submit,run,page,active})=>{
  assert.equal(await run(()=>planner.day),tomorrow)
- await click('wizardNext');await click('subject:eng')
+ await click('area:duo');await click('wizardNext');await click('subject:eng')
  await submit('planPrefs');await click('acceptDay')
  await page.waitForSelector('#tour')
  await page.click('[data-tour=skip]')

@@ -101,7 +101,7 @@ function eveningConflict(f,choice){
  if(end>1440)return 'Дело выходит за полночь. Попробуй начать раньше.';
  const tasks=plannedTasks(tomorrow).filter(t=>t.state==='todo');
  if(choice.fresh&&tasks.some(t=>t.kind==='duo'))return 'Завтра уже есть урок. Проверь план.';
- const busy=[...tasks.map(t=>[timeInt(t.time),timeInt(t.time)+t.mins]),...reservedVisits(tomorrow)];
+ const busy=[...tasks.map(t=>[timeInt(t.time),timeInt(t.time)+t.mins]),...reservedVisits(tomorrow),...reservedHours(tomorrow)];
  if(busy.some(([a,b])=>start<b&&a<end))return 'Это время занято. Выбери другое.';
  if(f.elements.notify.checked&&!notifyOK(tomorrow,time))return 'В это время тихие часы. Измени время или отключи напоминание.';
  return ''

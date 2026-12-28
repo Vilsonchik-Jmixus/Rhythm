@@ -20,7 +20,7 @@ async function exercise(browser,width){
  const studyWater=()=>run(()=>[p.tasks.map(t=>[t.state,t.subject]),day().study,day().water||0,day().lessons?.length||0,timerList.map(t=>t.type)])
  const empty=[[['todo','chess']],{},0,0,[13]]
  try{
-  await click('wizardNext');await click('subject:chess');await field('time','13:15');await submit('planPrefs');await click('acceptDay')
+  await click('area:duo');await click('wizardNext');await click('subject:chess');await field('time','13:15');await submit('planPrefs');await click('acceptDay')
   const task=(await active()).tasks[0]
   await run(()=>go('chat'))
   await send(phrase);await inspect('review')

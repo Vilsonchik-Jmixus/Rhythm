@@ -15,3 +15,37 @@
 .study-page .study-time{font-size:14px;min-height:44px;background:#392a21}
 .study-page .item .track{height:6px}
 .study-page .item .badge{height:38px;width:38px;border-radius:12px}
+
+#practiceHome .word-card .big{font-size:27px;margin:6px 0 1px}
+#practiceHome .word-card p:last-child{margin-bottom:0}
+#practiceHome .daily-code{padding:9px 0}
+#practiceHome .daily-code h2{margin-bottom:9px;font-size:18px}
+#practiceHome .daily-code label{margin-top:12px}
+#solution textarea{font:15px/1.5 monospace;tab-size:2;margin-bottom:0}
+#codePractice details,#practiceHome details{border-top:1px solid var(--line);margin-top:10px}
+#codePractice summary,#practiceHome summary{min-height:44px;padding:12px 2px;color:var(--dim);font-weight:550}
+#codePractice .code-languages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;border-radius:20px;padding:4px;background:#0a0e15}
+#codePractice .code-languages button{background:transparent;color:var(--dim);padding:8px 4px;min-height:44px}
+#codePractice .code-languages [aria-pressed=true]{color:var(--cream);background:#303651}
+#codePractice .code-meta{margin-top:13px}
+#codePractice .code-meta small{font-size:13px}
+#codePractice .code-meta small+small{color:var(--aqua)}
+#codePractice .code-steps{display:flex;gap:4px;margin:8px 0 16px}
+.code-steps i{flex:1;background:#303748;border-radius:8px;height:5px}
+.code-steps .passed{background:var(--aqua)}
+.code-steps .current{background:var(--violet)}
+.code-example{background:#090d15;border:1px solid var(--line);color:#eaf1ff;padding:13px 11px;border-radius:15px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5;margin:13px 0}
+.code-example .kw{color:#b4bcff}
+.code-example .lit{color:#7fe3d3}
+.code-example mark{background:#362d50;color:#eee0ff;border-radius:3px}
+#codePractice code{font:500 16px/1.5 Consolas,monospace}
+#codePractice .code-example code{font-size:clamp(15px,4.2vw,16px)}
+#codeReason{font-size:15px}
+.code-options{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.code-options.short{grid-template-columns:repeat(3,minmax(0,1fr))}
+#codePractice .code-option{background:#202834;min-height:48px;border:1px solid #354354;padding:10px 6px}
+.code-tip{display:flex;align-items:center;gap:8px;margin:12px 0;padding:12px 13px;border-radius:18px;background:#1a2131}
+#codePractice .code-tip .code-pet{flex:none;width:58px}
+#codePractice .code-tip code{display:block;color:var(--aqua);padding-top:5px;font-size:17px}
+#codePractice .code-retry code{color:#ffbd8b}
+.code-tip p{font-size:14px;margin:0}

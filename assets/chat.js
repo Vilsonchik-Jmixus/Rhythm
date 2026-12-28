@@ -367,4 +367,4 @@ function coachAct(act,id,n){
 }
 setInterval(checkCoach,30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkCoach()});
-window.resumed=()=>{resumeDay();offerTour();checkCoach();if(p?.autoBalance)refreshBalance(true);if(p?.autoWatch)readWatch(today(),true)};
+window.resumed=()=>{resumeDay();refreshPermissionViews();offerTour();checkCoach();if(p?.autoBalance)refreshBalance(true);if(p?.autoWatch)readWatch(today(),true)};

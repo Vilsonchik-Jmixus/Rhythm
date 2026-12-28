@@ -83,10 +83,13 @@ public class Main extends Activity {
   int id=getIntent().getIntExtra("notice",-1);
   String ref=getIntent().getStringExtra("noticeRef");
   long at=getIntent().getLongExtra("noticeAt",0);
+  int action=getIntent().getIntExtra("noticeAction",0);
+  getIntent().removeExtra("noticeAction");
   getIntent().removeExtra("noticeAt");
   getIntent().removeExtra("notice");
   getIntent().removeExtra("noticeRef");
-  if(id>=0&&id<TITLES.length)emit("openNotice",""+id,noticeRef(ref),at);
+  // A launch intent can only open a review. Mutations need another tap after unlock.
+  if(id>=0&&id<TITLES.length)emit("openNotice",""+id,noticeRef(ref),at,action>=1&&action<=3?action:0);
  }
  AlertDialog keyDialog,confirmation;
  Button lock;
@@ -148,7 +151,10 @@ public class Main extends Activity {
   }
  }
  void open(){
-  unlocked=true;showNotice();if(ready)emit("resumed","","");
+  // A force-stop may have removed the OS alarm without changing the saved list.
+  unlocked=true;
+  if(!started)schedule(this,true);else refreshDelivery(this);
+  showNotice();if(ready)emit("resumed","","");
   lock.setVisibility(View.GONE);w.setVisibility(View.VISIBLE);
   if(!started){started=true;w.loadUrl(LocalAssets.HOME);}
   handleMicrophoneResult();
@@ -162,8 +168,9 @@ public class Main extends Activity {
  public void onBackPressed(){if(!unlocked){moveTaskToBack(true);return;}w.evaluateJavascript("window.back&&back()",null);}
  @JavascriptInterface public void closeApp(){runOnUiThread(()->moveTaskToBack(true));}
  void emit(String name,String id,String val){emit(name,id,val,0);}
- void emit(String name,String id,String val,long when){
-  String args=JSONObject.quote(id)+","+JSONObject.quote(val)+(when>0?","+when:"");
+ void emit(String name,String id,String val,long when){emit(name,id,val,when,0);}
+ void emit(String name,String id,String val,long when,int action){
+  String args=JSONObject.quote(id)+","+JSONObject.quote(val)+(when>0?","+when+(action>0?","+action:""):"");
   runOnUiThread(()->{if(!isDestroyed())w.evaluateJavascript("window."+name+"&&window."+name+"("+args+")",null);});
  }
  synchronized SecretKey secret() throws Exception{
@@ -451,6 +458,27 @@ public class Main extends Activity {
    } catch(Exception e){emit("notificationAccess","","off");}
   });
  }
+ @JavascriptInterface public boolean preciseAccess(){return unlocked&&ReminderDelivery.allowed(this);}
+ @JavascriptInterface public long nextSignal(){
+  if(!unlocked)return 0;
+  long at=prefs(this).getLong("due",0);
+  return at==Long.MAX_VALUE?0:at;
+ }
+ @JavascriptInterface public void askForPrecision(){
+  if(Build.VERSION.SDK_INT<31||!unlocked)return;
+  runOnUiThread(()->{
+   if(!unlocked)return;
+   try{
+    Intent page=new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
+    page.setData(Uri.fromParts("package",getPackageName(),null));
+    startActivity(page);
+   }catch(RuntimeException ignored){emit("precisionUnavailable","","");}
+  });
+ }
+ static synchronized void refreshDelivery(Context context){
+  SharedPreferences state=prefs(context);
+  if(state.getBoolean("preciseRequested",false)&&state.getBoolean("preciseActive",false)!=ReminderDelivery.allowed(context))schedule(context,true);
+ }
  @JavascriptInterface public void plan(String json){
   replaceSchedule(this,json,true);
  }
@@ -466,20 +494,48 @@ public class Main extends Activity {
  static String noticeRef(String ref){
   return ref!=null&&ref.matches("[a-z0-9]{5,40}")?ref:"";
  }
+ static boolean dailyAction(int id){
+  return id>=11&&id<=15||id==18||id==19;
+ }
+ static PendingIntent noticeTap(Context c,int id,String ref,long when,int choice){
+  // Android does not distinguish pending intents by extras alone.
+  Intent open=new Intent(c,Main.class)
+   .setAction(c.getPackageName()+".NOTICE."+id+"."+ref+"."+when+"."+choice)
+   .putExtra("notice",id).putExtra("noticeRef",ref).putExtra("noticeAt",when).putExtra("noticeAction",choice);
+  return PendingIntent.getActivity(c,id,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+ }
  static void notifyNow(Context c,int id,String ref,long when){
   NotificationManager n=c.getSystemService(NotificationManager.class);
   n.createNotificationChannel(new NotificationChannel("daily","Ритм дня",NotificationManager.IMPORTANCE_DEFAULT));
   if(!n.areNotificationsEnabled())return;
   int icon=c.getResources().getIdentifier("icon","drawable",c.getPackageName());
-  // Distinct intents keep two notes or lessons of the same kind independently tappable.
-  Intent intent=new Intent(c,Main.class).putExtra("notice",id).putExtra("noticeRef",ref).putExtra("noticeAt",when);
-  if(!ref.isEmpty())intent.setAction(c.getPackageName()+".NOTICE."+ref);
-  PendingIntent open=PendingIntent.getActivity(c,id,intent,
-   PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+  Notification.Builder card=new Notification.Builder(c,"daily").setSmallIcon(icon)
+   .setCategory(Notification.CATEGORY_REMINDER).setVisibility(Notification.VISIBILITY_PRIVATE)
+   .setContentTitle("Риф  ·  Rhythm").setContentText(TITLES[id])
+   .setTimeoutAfter(3*60*60*1000L).setAutoCancel(true).setContentIntent(noticeTap(c,id,ref,when,0));
+  if(dailyAction(id)&&when>0&&!ref.isEmpty()){
+   card.setPublicVersion(new Notification.Builder(c,"daily").setSmallIcon(icon)
+    .setContentTitle("Rhythm").setContentText("Время для дела из плана").build());
+   card.getExtras().putLong("fit.ritm.daily.at",when);
+   String[] names={"Начать","Через час","Пропустить"};
+   for(int choice=id==19?2:1;choice<=3;choice++){
+    Notification.Action.Builder action=new Notification.Action.Builder(
+     android.graphics.drawable.Icon.createWithResource(c,icon),names[choice-1],noticeTap(c,id,ref,when,choice));
+    if(Build.VERSION.SDK_INT>=31)action.setAuthenticationRequired(true);
+    card.addAction(action.build());
+   }
+  }
+  try{n.notify(ref.isEmpty()?null:ref,id,card.build());}catch(SecurityException ignored){}
+ }
+ @JavascriptInterface public void reviewedNotice(String ref,long when){
+  if(!unlocked||noticeRef(ref).isEmpty()||when<=0)return;
+  // Only clear the occurrence that was reviewed, never a later one with the same tag.
+  NotificationManager n=getSystemService(NotificationManager.class);
   try{
-   n.notify(ref.isEmpty()?null:ref,id,new Notification.Builder(c,"daily").setSmallIcon(icon)
-    .setVisibility(Notification.VISIBILITY_PRIVATE).setContentTitle("Риф  ·  Rhythm").setContentText(TITLES[id])
-    .setTimeoutAfter(3*60*60*1000L).setAutoCancel(true).setContentIntent(open).build());
+   for(android.service.notification.StatusBarNotification item:n.getActiveNotifications()){
+    if(dailyAction(item.getId())&&ref.equals(item.getTag())&&
+       item.getNotification().extras.getLong("fit.ritm.daily.at",0)==when)n.cancel(ref,item.getId());
+   }
   }catch(SecurityException ignored){}
  }
  @JavascriptInterface public void clearNotices(){
@@ -492,9 +548,7 @@ public class Main extends Activity {
   if(unlocked&&allowed())notifyNow(this,17,"",0);
  }
  static synchronized void schedule(Context c,boolean show){
-  AlarmManager am=c.getSystemService(AlarmManager.class);
-  PendingIntent pi=PendingIntent.getBroadcast(c,900,new Intent(c,Reminder.class),PendingIntent.FLAG_IMMUTABLE);
-  am.cancel(pi);
+  boolean preciseRequested=false;
   SharedPreferences sp=prefs(c);
   long now=System.currentTimeMillis(),next=Long.MAX_VALUE;
   long due=sp.getLong("due",0);
@@ -517,11 +571,11 @@ public class Main extends Activity {
      fire.put(type+":"+ref,at);
     }
     if(at<=now&&!time.isEmpty()&&date.isEmpty()) at=NoticeTime.next(now,zone,date,time,days,skip);
-    if(at>now&&at<next)next=at;
+    if(at>now&&at<next){next=at;preciseRequested=item.optBoolean("precise",false);}
    }
   }catch(Exception ignored){}
-  sp.edit().putLong("due",next).apply();
-  if(next!=Long.MAX_VALUE)am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,pi);
+  boolean active=ReminderDelivery.install(c,next,preciseRequested);
+  sp.edit().putLong("due",next).putBoolean("preciseRequested",preciseRequested).putBoolean("preciseActive",active).apply();
   for(java.util.Map.Entry<String,Long> entry:fire.entrySet()){
    String key=entry.getKey();
    int separator=key.indexOf(':');
@@ -735,6 +789,9 @@ public class Main extends Activity {
  }
 
  public static class Reminder extends BroadcastReceiver{
-  public void onReceive(Context c,Intent i){schedule(c,i.getAction()==null);}
+  public void onReceive(Context c,Intent i){
+   if(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(i.getAction()))refreshDelivery(c);
+   else schedule(c,i.getAction()==null);
+  }
  }
 }

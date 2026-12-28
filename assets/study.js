@@ -52,7 +52,7 @@ function study(){
      <div class="study-bars" aria-label="Последние семь дней">${graph}</div></div>
      ${timer?'<div class="study-timer">'+timer+'</div>':''}
    </div>
-   ${rows(selectionRow('learn','book','Практика дня','Слова, мини-тест и задача по коду')+
+   ${rows(selectionRow('learn','book','Практика дня','Английский и код с подсказками')+
     selectionRow('projectList','code','Мои проекты','Шаги, таймер и идеи для практики','purple'))}
    <div class="split study-heading"><h2>Предметы</h2>${btn('newStudy','+ Добавить','ghost')}</div>
    ${studyReviewRows()}

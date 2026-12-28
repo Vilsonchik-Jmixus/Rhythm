@@ -62,10 +62,11 @@ function safeToClose(){
  return true
 }
 function dismissSheet(){
+ if($('practiceHome')?.hidden&&$('codePractice')?.lesson)return leaveCodePractice();
  if(safeToClose())hide()
 }
 function hide(){
- $('shell').inert=false;delete $('sheet').dataset.fromChat;delete $('sheet').contextData;delete $('sheet').servingRequest;
+ $('shell').inert=false;delete $('sheet').dataset.fromChat;delete $('sheet').signalRequest;delete $('sheet').contextData;delete $('sheet').servingRequest;
  $('shade').hidden=true;$('sheet').innerHTML='';document.body.style.overflow='';
  if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});
  focusReturn=null
@@ -74,10 +75,11 @@ function sheet(title,html){
  stopReading();
  if($('shade').hidden)focusReturn=document.activeElement;
  $('shell').inert=true;
+ delete $('sheet').signalRequest;
  $('sheet').innerHTML=`<div class="split"><h2 id="sheetTitle" tabindex="-1">${title}</h2>${icon('hide','x','Закрыть')}</div>${html}`;
  $('shade').hidden=false;document.body.style.overflow='hidden';$('sheet').scrollTop=0;
  for(const form of $('sheet').querySelectorAll('form')){
-  if(['profileEdit','noteEdit','solution','moodForm','myProject','remember','food','taskEdit','appointment','alarmForm','quiet','consumeForm','goal','survey','analysis','finishTask'].includes(form.id))form.initial=draftSignature(form)
+  if(['profileEdit','noteEdit','solution','moodForm','myProject','remember','food','taskEdit','appointment','alarmForm','quiet','consumeForm','goal','survey','analysis','finishTask','busyDay','weekRule'].includes(form.id))form.initial=draftSignature(form)
  }
  $('sheetTitle').focus({preventScroll:true})
 }
@@ -216,6 +218,7 @@ function alerts(){
   rows(selectionRow('main:agenda','calendar','План','С напоминаниями · дел '+tasks+', заметок '+notes)+
    selectionRow('noteRemind','edit','Заметка с напоминанием','', 'purple')+
    selectionRow('coaching','wave','Вопросы Рифа','Утром, днём или вечером'))+
+  (Ritm.preciseAccess?'<div id="deliveryLink">'+deliveryRow()+'</div>':'')+
   miniTitle('Тихие часы')+
   (visits?note('В тихие часы попадают напоминания о визитах · '+visits+'. Изменить время можно в «Здоровье».'):'')+
   form('quiet',`<div class="twin">${fld('start','С',p.quiet[0],'time')}${fld('end','До',p.quiet[1],'time')}</div>`+
@@ -264,6 +267,7 @@ function settings(){
   rows(selectionRow('aiSettings','wave','Модели и голос',active?provider():'Подключить ИИ')+
     selectionRow('reefSettings','tune','Характер Рифа','Движение и напоминания','purple')+
     selectionRow('buildDay','calendar','Собрать день заново','По моим целям и силам')+
+    selectionRow('weekPattern','repeat','Обычная неделя',p.weekHours?.length?'Мои занятые часы':'Когда я занят по будням и выходным','purple')+
     selectionRow('trackers','goals','Мои трекеры','Настроить главную','amber'))+
   miniTitle('Настройки')+
   rows(selectionRow('editProfile','user','Мои данные','Цели, занятия и расписание')+
@@ -280,7 +284,7 @@ function settings(){
     note('Все профили доступны после разблокировки Android. Дневник и ключи зашифрованы. При удалении приложения данные исчезнут. Ключи в копию не входят.')+
     btn('backup','Создать копию','full outline')+btn('recover','Восстановить в новый профиль','full')+
     (Ritm.removeProfile?btn('removeLocal','Удалить этот профиль','ghost danger full'):'')+'</details>'+
-  miniTitle('Обновления')+note('Rhythm 3.3.0 · Перед установкой проверяются подпись, пакет и версия.')+
+  miniTitle('Обновления')+note('Rhythm 3.4.0 · Перед установкой проверяются подпись, пакет и версия.')+
   btn('update','Проверить обновления','full action')+'<div role="status" id="updateInfo"></div>'+btn('repo',esc(db.repo),'full ghost')+
   btn('showTour','Где какие кнопки?','outline full')+btn('guide:0','Как пользоваться Rhythm','full')+note('Напоминания включены для открытого профиля. Автоматической синхронизации с другими устройствами нет.'))
 }
@@ -387,7 +391,7 @@ document.addEventListener('click',e=>{
  if(act==='login')return login(id);
  if(!p)return;
  if(['addWater','addCoffee','mark','one','clean','guess','reviewCode','codeTask','progressPic'].includes(act)&&!allowEntry())return;
- if(wizardClick(act,id)||projectClick(act,id)||insightClick(act,id)||rhythmClick(act,id,n,b)||planClick(act,id)||dayClick(act,id)||connectionClick(act,id)||supportChatClick(act,id)||foodClick(act,id,n)||reefChatClick(act,id,n))return;
+ if(wizardClick(act,id)||nudgeClick(act,id)||hoursClick(act,id,b)||codePracticeClick(act,id)||projectClick(act,id)||insightClick(act,id)||rhythmClick(act,id,n,b)||planClick(act,id)||dayClick(act,id)||connectionClick(act,id)||supportChatClick(act,id)||foodClick(act,id,n)||reefChatClick(act,id,n))return;
  const d=day();
  switch(act){
  case 'logout':if(confirmExit())login();break;
@@ -410,6 +414,9 @@ document.addEventListener('click',e=>{
  case 'go':go(id);break;
  case 'showTour':startTour(true);break;
  case 'alerts':alerts();break;
+ case 'deliveryPanel':sheet('Точность напоминаний','<div id="deliveryDetails">'+deliveryDetails()+'</div>');break;
+ case 'enablePrecision':adjustPrecision(true);break;
+ case 'defaultPrecision':adjustPrecision(false);break;
  case 'permit':Ritm.permit();break;
  case 'alarm':alarm(id==null?p.reminders.length:+id);break;
  case 'delAlarm':
@@ -465,7 +472,8 @@ document.addEventListener('submit',e=>{
  if(!p)return;
  if(['move','steps','weight','survey','study','health','sleepEdit','waterEdit','moodForm','measures','urgeForm','consumeForm','solution'].includes(f.id)&&!allowEntry())return;
  if(f.id==='analysis'&&r.date>today())return toast('Выбери дату полученного результата');
- if(rhythmSubmit(f,r,fd))return;
+ if(f.id==='laterReview')return submitNudge(r.when);
+ if(hoursSubmit(f,fd)||rhythmSubmit(f,r,fd))return;
  let d=day(),msg='Сохранено';
  switch(f.id){
  case 'repoForm':{
@@ -547,10 +555,10 @@ document.addEventListener('submit',e=>{
  if(f.sessionKey)volatileForms.delete(f.sessionKey);
  if($('sheet').dataset.fromChat){draft='';p.messages.push({date,text:({appointment:'Визит сохранён',analysis:'Результат сохранён'})[f.id],medical:true})}done(msg);f.reset()
 });
-window.openNotice=(id,ref='',due=0)=>queueDailyNotice(id,ref,due);
-function showDailyNotice(id,ref,due){
+window.openNotice=(id,ref='',due=0,action=0)=>queueDailyNotice(id,ref,due,action);
+function showDailyNotice(id,ref,due,action=0){
  prevToday=date=today();
- if(scheduleNotice(+id,ref,due)||handleNotice(+id,ref))return;
+ if(actionNotice(+id,ref,due,action)||scheduleNotice(+id,ref,due)||handleNotice(+id,ref,due))return;
  if(id==='5'&&ref){
   const v=p.visits.find(x=>x.id===ref&&!x.done);
   if(v)date=v.when.slice(0,10);

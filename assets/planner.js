@@ -27,11 +27,11 @@ function soonest(s,time,margin=10){
 function startWizard(s=today()){
  const r=p.routine;
  const initial=!p.ready3;
- const when=startFor(s,r.time,Math.min(10,r.minutes));
- planner={step:0,initial,areas:[...r.areas],energy:1,minutes:r.minutes,...when,
+ const when=r.split?{time:r.time,day:s<today()?today():s}:startFor(s,r.time,Math.min(10,r.minutes));
+ planner={step:0,initial,areas:initial?[]:[...r.areas],energy:1,minutes:r.minutes,...when,
   subject:'',remind:r.remind,work:r.work||'',name:p.name==='Мой профиль'?'':p.name,
-  firstTime:r.time,motto:'',items:[],preserve:false,split:false,secondMins:0,secondTime:'19:00',
-  priority:r.areas[0],limited:false,rest:false};
+  firstTime:r.time,motto:'',items:[],preserve:false,split:!!r.split,secondMins:r.split?r.secondMins:0,secondTime:r.secondTime||'19:00',
+  priority:initial?'':r.priority||r.areas[0],limited:!!r.limited,rest:false,busyEdits:{},bounds:r.bounds||[]};
  if(!initial&&getDay(planner.day).mood){
   const level=getDay(planner.day).mood.energy;
   if(level>0)planner.energy=level<=3?0:level>=7?2:1;
@@ -47,7 +47,7 @@ function topicsGrid(selected,act='subject'){
 }
 function wizardTop(){
  const w=planner;
- const title=w.step===0?(w.initial?'Знакомство':'Соберём день'):w.step===1?(w.areas.includes('duo')?'Duolingo':'Мой ритм'):'План на '+(w.day===today()?'сегодня':stamp(w.day));
+ const title=w.step===0?(w.initial?'Знакомство':'Соберём день'):w.step===1?(w.areas.length===1&&w.areas.includes('duo')?'Duolingo':'Мой ритм'):'План на '+(w.day===today()?'сегодня':stamp(w.day));
  return `<header class="wizard-head">${w.step?icon('wizardBack','prev','На шаг назад'):ic('wave')}<strong>${title}</strong><small>${w.step+1} из 3</small>${w.initial&&w.step===0?btn('later','Позже','text-button wizard-skip'):''}</header>
  <div class="step-dots" aria-hidden="true">${[0,1,2].map(n=>'<i class="'+(n<=w.step?'done':'')+'"></i>').join('')}</div>`
 }
@@ -56,14 +56,14 @@ function setupChat(){
  const w=planner;
  let content='';
  if(w.step===0){
-  content=`<div class="hello">${reef('welcome','big-pet',true)}
-   <h1>${w.initial?'Привет, я Риф!':w.day===today()?'Что сегодня важно?':'План на '+stamp(w.day)}</h1>
-   <p>${w.initial?'На что важнее всего<br>найти время?':'Выбери одно или несколько направлений'}</p></div>
+  content=`<div class="hello ${w.initial?'first-hello':''}">${reef('welcome','big-pet',true)}
+   <div><h1>${w.initial?'Привет, я Риф!':w.day===today()?'Что сегодня важно?':'План на '+stamp(w.day)}</h1>
+   <p>${w.initial?'Выбери одно или несколько направлений':'Можно выбрать несколько направлений'}</p></div></div>
    ${w.day!==today()?btn('wizardDay:today','План на '+stamp(w.day)+' · Вернуться к сегодня','full text-button'):''}
    <div class="priorities">${Object.entries(areas).map(([k,[g,t]])=>choiceBox(k,g,t,w.areas.includes(k))).join('')}</div>
-   ${w.initial?fld('reefName','Как тебя называть?',w.name,'text','maxlength="32" autocomplete="off" placeholder="Можно пропустить"'):''}
+   ${w.initial?`<input class="first-name" aria-label="Как тебя называть? Имя необязательно" name="reefName" value="${esc(w.name)}" maxlength="32" autocomplete="off" placeholder="Имя · по желанию">`:''}
    ${w.motto?note(esc(w.motto)):''}
-   <div class="wizard-end">${btn('wizardNext',w.rest?'Оставить день свободным':'Продолжить','full action')}${btn('ownWords','Скажу своими словами','full text-button')}${w.initial?'':btn('later','Отмена','full ghost')}
+   <div class="wizard-end first-actions">${btn('wizardNext',w.rest?'Оставить день свободным':'Продолжить','full action')}${btn('ownWords','Скажу своими словами','full text-button')}${w.initial?'':btn('later','Отмена','full ghost')}
    ${w.initial?note('Профиль на телефоне. Доступ через разблокировку Android. Если удалить приложение, записи исчезнут.')+btn('recover','Восстановить из копии','ghost full'):''}</div>`
  }else if(w.step===1){
   const duo=w.areas.includes('duo');
@@ -77,6 +77,8 @@ function setupChat(){
    ${w.split?'<div class="twin">'+fld('secondMins','Потом, мин',w.secondMins,'number','required min="1" max="240" inputmode="numeric"')+fld('secondTime','Начать в',w.secondTime,'time')+'</div>':''}
    <div class="window-options">${btn('secondWindow',w.split?'Убрать второе окно':'+ Ещё одно время','text-button')}
    ${btn('wizardDay:'+(w.day===today()?'tomorrow':'today'),w.day===today()?'На завтра':'На сегодня','text-button')}</div>
+   ${(w.bounds||[]).filter(r=>r.time===w.time||w.split&&r.time===w.secondTime).map(r=>note('Свободное окно · '+r.time+'–'+hhmm(r.until))).join('')}
+   ${dayRuleButton(w,true)}
    <fieldset class="power"><legend>Как ты себя чувствуешь?</legend>${effortNames.map((x,i)=>`<label><input type="radio" name="energy" value="${i}" ${w.energy===i?'checked':''}><span>${x}</span></label>`).join('')}</fieldset>
    ${w.areas.length>1?'<label>Что важнее всего?<select name="priority">'+w.areas.map(key=>choose(key,areas[key][1],w.priority||w.areas[0])).join('')+'</select></label>':''}
    ${checkRow('remind','Риф напомнит',w.remind,duo&&(!w.priority||w.priority==='duo'||w.onlyLesson)?w.subject?'О выбранном предмете в Duolingo':'Предложит выбрать предмет':'Об одном деле из плана')}
@@ -106,6 +108,7 @@ function rememberWizard(){
  if(document.querySelector('[name="reefName"]'))w.name=document.querySelector('[name="reefName"]').value.trim();
  if(!f)return;
  const r=Object.fromEntries(new FormData(f));
+ if(r.time&&r.time!==w.time)w.timeChosen=true;
  Object.assign(w,{minutes:(+r.minutes||1)+(+r.secondMins||0),energy:+r.energy,time:r.time||w.time,remind:!!r.remind,
   priority:r.priority||w.areas[0],secondMins:+r.secondMins||0,secondTime:r.secondTime||'19:00',
   work:r.project?.trim()||'',projectId:r.projectId||'',health:r.health,habit:r.habit?.trim()})
@@ -122,13 +125,15 @@ function ownWords(){
 }
 function readPriorities(s){
  const w=planner;
- Object.assign(w,readPlanText(s,w));
+ const {clean,sleep}=planSleep(foodName(s));
+ Object.assign(w,readPlanText(clean,w),{sleep,recordSleep:false});
  w.motto=s.trim();hide();render();
  toast(w.rest?'Предложу день без новых дел':'Проверь, что я выбрал')
 }
 function makeDraft(w){
  const existing=plannedTasks(w.day);
- const busy=[...existing.filter(t=>t.state==='todo').map(t=>[timeInt(t.time),timeInt(t.time)+t.mins]),...reservedVisits(w.day)].sort((a,b)=>a[0]-b[0]);
+ const busy=[...existing.filter(t=>t.state==='todo').map(t=>[timeInt(t.time),timeInt(t.time)+t.mins]),...reservedVisits(w.day),
+  ...reservedHours(w.day,w).map(([a,b])=>[a,b,0])].sort((a,b)=>a[0]-b[0]);
  const tasks=[],waiting=[];
  if(w.rest)return {tasks,waiting};
  let rest=planBudget(w),after=0;
@@ -151,10 +156,10 @@ function makeDraft(w){
    waiting.push('Отложим «'+title+'»');continue
   }
   const lower=Math.min(mins,5);
-  let minute=findSlot(w,busy,mins,kind,after);
+  let minute=findSlot(w,busy,mins,kind,after,tasks);
   while(minute<0&&mins>lower){
    mins=Math.max(lower,Math.floor((mins-1)/5)*5);
-   minute=findSlot(w,busy,mins,kind,after)
+   minute=findSlot(w,busy,mins,kind,after,tasks)
   }
   if(minute<0){waiting.push('Для «'+title+'» нет свободного времени. Измени часы или перенеси на завтра.');continue}
   const when=hhmm(minute);
@@ -163,15 +168,19 @@ function makeDraft(w){
   tasks.push({id:uid(),day:w.day,time:when,kind,title,detail,subject:kind==='duo'?w.subject:'',
    projectId:kind==='project'?w.projectId||'':'',
    route:kind==='health'?w.health:kind==='habit'&&w.habit?'habit':'',mins,remind:!!allow,state:'todo',pin:!tasks.length&&!nextPlanned(w.day)});
-  rest-=mins;after=minute+mins+5
+  rest-=mins;after=minute+mins+(w.limited||w.split?0:5)
  }
  return {tasks,waiting}
+}
+function makePlanResult(w){
+ const {tasks,waiting}=makeDraft(w);
+ return {items:tasks,waiting,step:2,manualDraft:false,finalStart:'',finalSecond:''}
 }
 function planPreview(){
  const w=planner;
  if(w.rest)return `<div class="empty-day">${reef('sleep','medium-pet',true)}
   <h2>Оставим время для себя</h2>${note('Новых дел и напоминаний на '+stamp(w.day)+' не будет. Сохраним уже запланированные встречи и дела.')}
-  </div>${dayRequestOptions(w)+btn('acceptDay','Продолжить','action full')+btn('wizardBack','Изменить','text-button full')+returnToChat(w)}`;
+  </div>${dayRuleButton(w)+dayRequestOptions(w)+btn('acceptDay','Продолжить','action full')+btn('wizardBack','Изменить','text-button full')+returnToChat(w)}`;
  const mins=sum(w.items,'mins'),many=w.items.length>1;
  const headline=w.items.length?many?'Сначала '+taskTitle(w.items[0]).toLocaleLowerCase('ru')+', потом '+(w.items[1].kind==='project'?'проект':taskTitle(w.items[1]).toLocaleLowerCase('ru'))+'?':'Начнём с одного дела?':'Оставим место для отдыха?';
  return `<div class="wizard-intro">
@@ -181,14 +190,28 @@ function planPreview(){
   ${!i?coverWaves():''}<span class="split">${tagText(t.time+'　 /　 '+(t.kind==='duo'?'Duolingo':areas[t.kind][1]))}${ic('edit')}</span>
   <b>${esc(taskTitle(t))}</b><span>${t.kind==='duo'?'1 урок · ':''}${t.mins} мин</span>
   <small>${ic(t.remind?'bell':'clock')} ${t.remind?(t.kind==='duo'&&!t.subject?'Риф предложит выбрать предмет':'Напомнит Риф'):'Без уведомления'}</small></button>`).join('')}
+  ${dayRuleButton(w)}${busyWarning(w)}
   ${w.waiting.map(t=>note(esc(t))).join('')}
   ${w.energy===0?note('Сил мало, поэтому оставил до 10 минут.'):''}
   ${w.remind&&w.items.length&&!w.items.some(t=>t.remind)?note('Сигнал отключён. Измени время или включи напоминание в карточке.'):''}
   <div class="plan-total"><div class="split"><span>Распределено</span><b>${mins} из ${w.minutes} минут</b></div>
   <div class="segments">${w.items.map(t=>`<i style="width:${100*t.mins/w.minutes}%"></i>`).join('')}</div></div>
   ${dayRequestOptions(w)}
-  ${!w.initial&&w.items.length?checkRow('rememberDay','Запомнить мой выбор',w.preserve,'Направления, время и напоминания. Предмет выберем заново.'):'<p class="muted">Предмет и дела — на один день.</p>'}
+  ${!w.initial&&w.items.length?checkRow('rememberDay','Запомнить мой выбор',w.preserve,routineSummary(w)):'<p class="muted">Предмет и дела — на один день.</p>'}
   <div class="wizard-end">${btn('acceptDay',w.items.length?(w.day===today()?'Принять на сегодня':'Добавить в план'):'Продолжить без новых дел','full action')}${btn('wizardBack','Изменить','full text-button')+returnToChat(w)}</div>`
+}
+function saveRoutineChoices(w){
+ const time=w.finalStart||w.time,secondTime=w.finalSecond||w.secondTime;
+ const split=w.split&&timeInt(time)+w.minutes-w.secondMins<=timeInt(secondTime)&&timeInt(secondTime)+w.secondMins<=1440;
+ const bounds=(w.bounds||[]).filter(slot=>slot.time===time||split&&slot.time===secondTime);
+ return {areas:[...w.areas],priority:w.priority||w.areas[0],...(bounds.length?{bounds}:{}),minutes:Math.min(split?480:240,w.minutes),time,
+  remind:w.items.length?w.items.some(t=>t.remind):w.remind,
+  ...(split?{split:true,secondTime,secondMins:w.secondMins}:w.limited&&!w.split?{limited:true}:{})}
+}
+function routineSummary(w){
+ const r=saveRoutineChoices(w);
+ const windows=r.split?r.time+' и '+r.secondTime:r.time;
+ return 'Приоритет · '+areas[r.priority]?.[1]+'. '+windows+(r.remind?' с напоминанием.':' без сигнала.')+' Предмет выберем заново.'
 }
 function rollWizardDay(w){
  if(w.day>=today())return false;
@@ -216,9 +239,9 @@ function finishWizard(skipped=false){
   if(at)calendarTasks(w.day).forEach(t=>t.pin=false);
   p.tasks.push(...w.items);
   if(!w.rest&&(w.initial||document.querySelector('[name="rememberDay"]')?.checked)){
-   p.routine={areas:[...w.areas],minutes:Math.min(240,w.minutes),time:w.time,remind:w.remind}
+   p.routine=saveRoutineChoices(w)
   }
-  p.dayPlans[w.day]=w.rest?{rest:true,budget:0}:{energy:w.energy,budget:w.minutes};
+  p.dayPlans[w.day]={...preserveHours(w.day,w),...(w.rest?{rest:true,budget:0}:{energy:w.energy,budget:w.minutes})};
   if(w.initial){
    p.trackers=['food','sleep',w.areas.includes('habit')||!w.areas.includes('duo')?'habits':'study'];
   }
@@ -248,7 +271,7 @@ function wizardClick(act,id){
   rememberWizard();w.rest=true;w.waiting=[];w.items=[];w.step=2;render();scrollTo(0,0);break;
  case 'wizardDay':{
   rememberWizard();w.day=id==='today'?today():shift(today(),1);
-  if(!w.split&&!w.limited)w.time=w.day===today()?soonest(w.day,w.firstTime):w.firstTime;
+  if(!w.timeChosen&&!w.split&&!w.limited)w.time=w.day===today()?soonest(w.day,w.firstTime):w.firstTime;
   const y=window.scrollY;render();scrollTo(0,y);break}
  case 'secondWindow':{
   rememberWizard();const y=window.scrollY;
@@ -284,8 +307,7 @@ function wizardSubmit(id,r){
   if(rollWizardDay(planner))break;
   const invalid=slotError(planner);
   if(invalid){toast(invalid);break}
-  const result=makeDraft(planner);
-  planner.step=2;planner.items=result.tasks;planner.waiting=result.waiting;render();scrollTo(0,0);break}
+  Object.assign(planner,makePlanResult(planner));render();scrollTo(0,0);break}
  default:return false;
  }
  return true
@@ -293,7 +315,7 @@ function wizardSubmit(id,r){
 document.addEventListener('input',e=>{if(e.target.closest('#planPrefs,#taskEdit,#noteEdit'))updateQuietInfo()});
 function replacesRepeat(task,repeat){
  if(task.kind!=='duo')return false;
- if(repeat.type===19)return !!(task.subject||task.remind);
+ if(repeat.type===19)return !!(task.subject||task.remind||task.repeatId&&task.repeatId===repeat.id);
  if(repeat.type===7)return !!scheduleSubject(repeat)&&(task.repeatId===repeat.id||task.subject===repeat.subject&&task.time===repeat.time);
  return repeat.type===2&&task.subject==='eng'&&task.time===repeat.time
 }
@@ -301,7 +323,7 @@ function repeatSkips(repeat){
  if(repeat.type===9&&skipNoon())return today();
  if(![19,2].includes(repeat.type)&&!scheduleSubject(repeat))return '';
  const days=p.tasks.filter(t=>t.day>=today()&&replacesRepeat(t,repeat)).map(t=>t.day);
- if(scheduleSubject(repeat))for(const t of p.tasks){
+ if(scheduleSubject(repeat)||repeat.type===19&&repeat.id)for(const t of p.tasks){
   if(t.repeatId===repeat.id&&t.repeatDay>=today())days.push(t.repeatDay)
  }
  return [...new Set(days)].sort().join(',')
@@ -326,6 +348,7 @@ function agendaPage(){
   reminders.some(n=>notifyOK(date,n.reminder.slice(11)))||p.visits.some(v=>!v.done&&!v.muted&&v.when.startsWith(date)&&+visitAlarmDate(v)>Date.now()));
  return dateNav+miniTitle(isToday()?'Сегодня':prettyDate(date,{day:'numeric',month:'long'}),tasks.length?`<small>${tasks.filter(t=>t.state==='done').length} из ${tasks.length} готово</small>`:'')+
   (blocked?btn('permit',ic('bell')+' Разрешить уведомления Android','row center full outline plan-permit'):'')+
+  (date>=today()?dayRuleButton({day:date}):'')+
   (body||`<div class="empty-day">${reef('study','medium-pet',true)}<h3>${date>=today()&&scheduled.length?'Нет разовых дел':'День свободен'}</h3>${note(date<today()?'В этот день дел не было.':scheduled.length?'Ниже — напоминания по расписанию.':'Сколько времени оставим для себя?')}</div>`)+
   (date>=today()?btn('buildDay',ic('wave')+' Собрать день с Рифом',body?'outline full center row':'action full'):'')+
   btn('addPlan',ic('plus')+' Добавить в план','full row center ghost')+
@@ -340,6 +363,7 @@ function taskCard(t,focus=false){
  return `<button type="button" class="plan-card ${focus?'primary-task':''} ${active?'':'archived-task'}" data-act="${planAction(t)}">
   <span class="row">${dot(active?taskGlyph(t):t.state==='done'?'ok':'x',active?(focus?'mint':'purple'):'mint')}<b class="flex">${esc(taskTitle(t))}</b>${ic('more')}</span>
   <span class="task-detail">${esc(projectById(t.projectId)?.title||t.detail||areas[t.kind]?.[1]||'Личное дело')}</span>
+  ${busyClash(t)?'<small class="row">'+ic('clock')+' Занятое время · можно перенести</small>':''}
   <small class="row">${ic('clock')}${esc(t.time)}　/　${taskLength(t)} ${taskAlert(t)&&Ritm.allowed()?ic('bell'):''}<strong class="flex">${active?focus?'Фокус дня':'':t.state==='done'?'Готово':'Пропуск'}</strong></small>
  </button>`
 }
@@ -350,16 +374,26 @@ function addPlan(){
  selectionRow('newTask:other','calendar','Личное дело','Время, длительность и напоминание','purple')+
  selectionRow('noteRemind','edit','Заметка с напоминанием')+
  selectionRow('visit','health','Визит к специалисту','', 'amber')+
- selectionRow('alarm','repeat','Повторяющееся напоминание')))
+ selectionRow('editBusy','clock','Занятое время','Только на этот день')+
+  selectionRow('alarm','repeat','Повторяющееся напоминание')))
 }
 function chooseSubject(id,openNow=false){
  sheet('Урок Duolingo',`<div class="wizard-intro"><div class="flex"><h2>На что тянет?</h2>${note(openNow?'Выбери предмет, и я открою Duolingo.':'Выбор только на этот день.')}</div>${reef('study','small-pet')}</div>`+
   topicsGrid(findTask(id)?.subject||'','pickDuo')+
+  (openNow?dailyChoices(nudgeTarget(id)):'')+
   note(openNow?'Выбери курс в самом Duolingo и вернись за отметкой.':'Дальше можно изменить время и настроить напоминание.'));
  $('sheet').dataset.changeSubject=id||'';$('sheet').dataset.openLesson=openNow?'1':''
 }
 function duoEdit(subject){
- const old=findTask($('sheet').dataset.changeSubject);
+ const id=$('sheet').dataset.changeSubject;
+ const old=findTask(id);
+ if(id&&!old&&$('sheet').dataset.openLesson){
+  const mood=nudgeTarget(id);
+  if(!mood?.projected||mood.subject||!nudgeAllowed(mood))return staleReminder();
+  if(!Ritm.duolingo)return toast('Открыть Duolingo можно в Android');
+  return startTask(materializeRepeat({...mood,subject,title:topicInfo[subject][0],remind:false}))
+ }
+ if(id&&!old)return staleReminder();
  if(old&&$('sheet').dataset.openLesson&&old.day===today()&&old.state==='todo'){
   old.title=topicInfo[subject][0];old.subject=subject;old.remind=false;
   return startTask(old)
@@ -374,7 +408,7 @@ function taskEditor(t,index){
  const editing=!!t.id&&index==null,duo=t.kind==='duo';
  let start=t.day||date,time=t.time;
  if(!time){const defaultSlot=startFor(start,p.routine.time,t.mins||15);time=defaultSlot.time;start=defaultSlot.day}
- const notify=t.remind??notifyOK(start,time);
+ const notify=(t.remind??true)&&notifyOK(start,time);
  sheet(index!=null?'Изменить шаг':editing?'Изменить дело':duo?'Урок Duolingo':'Новое дело',
   form('taskEdit',
    (t.kind==='project'?projectField(t.projectId):'')+
@@ -410,9 +444,22 @@ function submitTask(f,r){
  const clash=overlap.find(item=>item.state==='todo'&&timeInt(item.time)<start+updated.mins&&timeInt(item.time)+item.mins>start);
  if(clash&&!confirm('Совпадает с «'+taskTitle(clash)+'». Оставить оба дела?'))return;
  if(reservedVisits(updated.day).some(([a,b])=>start<b&&start+updated.mins>a)&&!confirm('В это время запланирована встреча. Всё равно добавить дело?'))return;
+ if(reservedHours(updated.day,index!=null?planner:null).some(([a,b])=>start<b&&start+updated.mins>a)&&!confirm('Это время отмечено как занятое. Всё равно добавить дело?'))return;
  if(updated.pin)other.forEach(item=>item.pin=false);
- if(index!=null){planner.items[index]=updated;hide();render();return}
- if(t.id)p.tasks[p.tasks.findIndex(item=>item.id===t.id)]=updated;
+ if(index!=null){
+  if(t.time!==updated.time){
+   if(planner.split&&t.time>=planner.secondTime)planner.finalSecond=updated.time;
+   else if(!index)planner.finalStart=updated.time
+  }
+  planner.manualDraft=true;planner.items[index]=updated;hide();render();return
+ }
+ if(t.id){
+  const place=p.tasks.findIndex(item=>item.id===t.id);
+  if(place<0)return toast('Дело уже удалено. Открой план заново.');
+  const previous=p.tasks[place];
+  if(previous.time!==updated.time||previous.day!==updated.day||previous.subject!==updated.subject||!updated.remind)acknowledgeTask(previous);
+  p.tasks[place]=updated
+ }
  else p.tasks.push(updated);
  if(t.chatText){delete updated.chatText;p.messages.push({date,mine:true,private:true,text:t.chatText},{date,private:true,text:'В плане · '+taskTitle(updated)+' · '+stamp(updated.day)+' в '+updated.time});draft=''}
  date=updated.day;done('План сохранён');
@@ -429,13 +476,12 @@ function showTask(t){
  const first=duo?(t.subject?'Открыть Duolingo':'Выбрать предмет'):t.kind==='health'||t.kind==='habit'?'Перейти к делу':'Запустить таймер';
  sheet(active?'Дело на день':t.state==='done'?'Готово':'Пропуск',intro+note(esc(t.detail))+
   (projectById(t.projectId)?rows(selectionRow('projectView:'+t.projectId,'code',projectById(t.projectId).title,'К проекту','purple')):'')+
-  (active?(current?btn('startTask:'+t.id,first,'full action'):'')+change+
+  (active?(current?btn('startTask:'+t.id,first,'full action')+dailyChoices(t):'')+resolveTimeButton(t)+change+
    (t.day<=today()?btn('completeTask:'+t.id,duo?'Отметить урок':'Отметить готовым','full outline'):'')+
    (duo?note('Откроется приложение или сайт Duolingo. Выбери там нужный курс. Подтверди результат вручную.'):'')+
    btn('editTask:'+t.id,'Изменить дело','full')+
-   (current?btn('snoozeTask:'+t.id,'Напомнить через 15 минут','full'):'')+
    (t.day<=today()?btn('tomorrowTask:'+t.id,'Перенести на завтра','full'):'')+
-   btn('taskSkip:'+t.id,'Пропустить','full ghost'):
+   (current?'':btn('taskSkip:'+t.id,'Пропустить','full ghost')):
    note(t.logged?'Учтено '+fmt(t.logged)+' мин':'')+btn('reopenTask:'+t.id,'Вернуть в план','full')+btn('deleteTask:'+t.id,'Удалить','ghost full')))
 }
 function startTask(t){
@@ -443,10 +489,11 @@ function startTask(t){
  if(t.kind==='duo'){
   if(!t.subject)return chooseSubject(t.id,true);
   if(!Ritm.duolingo)return toast('Открыть Duolingo можно в Android');
-  p.returnLesson={id:t.id,at:Date.now()};
+  acknowledgeTask(t);p.returnLesson={id:t.id,at:Date.now()};
   if(!save())return;
   hide();render();Ritm.duolingo();return
  }
+ acknowledgeTask(t);
  if(t.kind==='habit')return t.route==='habit'?completionPanel(t):noteEditor(undefined,false,t);
  if(t.kind==='health'){
   if(t.route==='sleep')return sleepPanel(t);
@@ -524,7 +571,7 @@ function finishTask(t,mins=0,detail='',completedSubject,trackHabit=false,recordD
   t.day=recordDay;t.pin=false;delete t.snoozeAt;
   if(p.focus?.task===t.id)t.time=new Date(p.focus.start).toTimeString().slice(0,5)
  }
- t.state='done';t.finished=secondsNow();t.logged=mins||null;t.result=detail.trim();
+ acknowledgeTask(t);t.state='done';t.finished=secondsNow();t.logged=mins||null;t.result=detail.trim();
  if(p.focus?.task===t.id)delete p.focus;
  if(p.returnLesson?.id===t.id)delete p.returnLesson;
  done('Готово · '+taskTitle(t));reactReef()
@@ -611,14 +658,14 @@ function planClick(act,id){
  case 'buildDay':startWizard(date);break;
  case 'setDay':date=id;render();break;
  case 'addPlan':addPlan();break;
- case 'newTask':taskEditor({kind:id});break;
+ case 'newTask':taskEditor({kind:id,...(id==='project'?{remind:false}:{})});break;
  case 'task':showTask(t);break;
  case 'editTask':taskEditor(t);break;
- case 'duo':chooseSubject(id);break;
+ case 'duo':chooseSubject(id,!!t&&t.state==='todo'&&t.day===today()&&taskStamp(t)<=Date.now());break;
  case 'pickDuo':duoEdit(id);break;
  case 'startTask':startTask(t);break;
  case 'completeTask':completionPanel(t);break;
- case 'taskSkip':t.state='skip';done('Пропустили без штрафа');break;
+ case 'taskSkip':acknowledgeTask(t);t.state='skip';done('Пропустили без штрафа');break;
  case 'reopenTask':{
   const proj=projectById(t.projectId);
   if(proj?.done){
@@ -626,24 +673,18 @@ function planClick(act,id){
    if(proj.idea==null)proj.done=false;else p.projects[proj.idea]=false
   }
   revertLesson(t);t.state='todo';done();break}
- case 'snoozeTask':{
-  const when=new Date(Date.now()+15*60000),time=when.toTimeString().slice(0,5);
-   if(iso(when)!==today()||timeInt(time)+t.mins>1440){toast('Уже поздно. Можно перенести задачу на завтра.');break}
-  if(inQuiet(time)){toast('Начинаются тихие часы. Измени время вручную.');break}
-  t.day=iso(when);t.time=time;t.remind=true;t.snoozeAt=+when;done('Напоминание на '+time);
-  if(!Ritm.allowed())Ritm.permit();break}
  case 'tomorrowTask':{
    const next=shift(today(),1);
    if(t.day===next){taskEditor(t);break}
    const start=timeInt(t.time);
    const other=plannedTasks(next).filter(v=>v.state==='todo').map(v=>[timeInt(v.time),timeInt(v.time)+v.mins]);
-   if([...other,...reservedVisits(next)].some(([a,b])=>start<b&&start+t.mins>a)){
+   if([...other,...reservedVisits(next),...reservedHours(next)].some(([a,b])=>start<b&&start+t.mins>a)){
     taskEditor({...t,day:next,pin:false});toast('Это время завтра занято. Выбери другое.');break
    }
    if(!wallExists(next,t.time)){taskEditor({...t,day:next,pin:false});toast('Из-за перевода часов выбери другое время.');break}
-   t.day=next;delete t.snoozeAt;t.pin=false;done('Перенесено на завтра');break}
- case 'deleteTask':if(confirm('Удалить дело «'+taskTitle(t)+'»?')){revertLesson(t);p.tasks=p.tasks.filter(v=>v!==t);done('Дело удалено')}break;
- case 'dropDraft':planner.items.splice(+id,1);hide();render();break;
+   acknowledgeTask(t);t.day=next;delete t.snoozeAt;t.pin=false;done('Перенесено на завтра');break}
+ case 'deleteTask':if(confirm('Удалить дело «'+taskTitle(t)+'»?')){acknowledgeTask(t);revertLesson(t);p.tasks=p.tasks.filter(v=>v!==t);done('Дело удалено')}break;
+ case 'dropDraft':planner.manualDraft=true;planner.items.splice(+id,1);hide();render();break;
  case 'focusPanel':focusPanel();break;
  case 'pauseFocus':pauseFocus();break;
  case 'cancelFocus':if(confirm('Отменить таймер без записи?')){delete p.focus;done()}break;
@@ -656,15 +697,18 @@ function planClick(act,id){
 function planReminders(list){
  for(let t of p.tasks){
   if(!taskAlert(t))continue;
-  const type=t.kind==='duo'?(!t.subject?19:p.privateDuo?18:topicInfo[t.subject]?.[2]||18):15;
+  const type=signalKind(t);
   list.push(t.snoozeAt?{type,ref:t.id,at:t.snoozeAt}:{type,ref:t.id,date:t.day,time:t.time})
  }
  for(let n of p.notes){
   if(n.reminder&&notifyOK(n.reminder.slice(0,10),n.reminder.slice(11)))list.push({type:16,ref:n.id,date:n.reminder.slice(0,10),time:n.reminder.slice(11)})
  }
- for(const item of list)if(item.type!==6){item.quietStart=p.quiet[0];item.quietEnd=p.quiet[1]}
+ for(const item of list){
+  if(item.type!==6){item.quietStart=p.quiet[0];item.quietEnd=p.quiet[1]}
+  if(p.preciseAlerts===true)item.precise=true
+ }
 }
-function handleNotice(type,ref=''){
+function handleNotice(type,ref='',scheduled=0){
  if(type<11)return false;
  const now=Date.now();date=today();
  if(type===16){
@@ -681,11 +725,12 @@ function handleNotice(type,ref=''){
  const relevant=t=>type===15?t.kind!=='duo':type===19?t.kind==='duo'&&!t.subject:
   type===18?t.kind==='duo':topicInfo[t.subject]?.[2]===type;
  const task=p.tasks.filter(t=>t.state==='todo'&&t.remind&&taskStamp(t)<=now&&relevant(t)&&
-   (ref?t.id===ref:t.day===date||now-taskStamp(t)<4*3600000)).sort((a,b)=>taskStamp(b)-taskStamp(a))[0];
+   (ref?t.id===ref&&(!scheduled||taskStamp(t)===scheduled&&now-scheduled<10800000&&signalKind(t)===type):t.day===date||now-taskStamp(t)<4*3600000)).sort((a,b)=>taskStamp(b)-taskStamp(a))[0];
  if(task)date=task.day;
  go('agenda');
  if(ref&&!task)toast('Это дело уже изменено или завершено.');
- else if(type===19&&date===today())chooseSubject(task?.id,!!task);
+ else if(type===19&&date===today()&&task)chooseSubject(task.id,true);
+ else if(type===19&&!task)toast('Это напоминание уже не действует.');
  else if(task)showTask(task);
  return true
 }

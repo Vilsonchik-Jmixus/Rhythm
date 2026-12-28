@@ -243,19 +243,24 @@ function learn(){
  const quizAction=date<=today()?btn('quiz:'+n,scoresToday(n)?'Мини-тест':'Потренироваться','action full')+
   note(wordPracticeHint(n)):
   note('Для тренировки выбери сегодняшний или прошлый день.');
- sheet('Обучение',`<div class="hero">${note('Слово дня · '+stamp(date))}<div class="big" lang="en">${vocab[n][0]}</div>${note(vocab[n][1])}
- ${quizAction}</div>`+
+ sheet('Практика дня','<section id="codePractice" hidden></section><div id="practiceHome">'+
+ '<div id="practiceStart">'+codePracticeEntry()+'</div>'+
+ `<div class="hero word-card"><small>Слово дня · ${stamp(date)}</small>
+ <div class="big" lang="en">${vocab[n][0]}</div><span>${vocab[n][1]}</span>${quizAction}`+
  (due.length?btn('review','К повторению · '+due.length,'outline full'):
-  isToday()&&queue.length&&queue[0].n!==n?note('Ближайшее повторение · '+stamp(queue[0].next)):'')+
- (attempts.length?note('Дней с верным первым ответом · '+attempts.filter(s=>getDay(s).quiz==='ok').length+' из '+attempts.length):'')+
- btn('practice','Диалог на английском · '+esc(level),'full')+btn('program','Мой учебный план с ИИ','full')+
- `<h2>Задача дня · ${esc(lang)}</h2><p>${esc(task)}</p>`+
- form('solution',`<label>Твоё решение<textarea rows="5" name="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" maxlength="3000" required></textarea></label>`,'Сохранить решение')+
- btn('reviewCode','Проверить с ИИ','outline full')+
- note('Сначала открою черновик. Удали ключи и пароли перед отправкой.')+
+  isToday()&&queue.length&&queue[0].n!==n?note('Ближайшее повторение · '+stamp(queue[0].next)):'')+'</div>'+
+ `<section class="daily-code"><h2>Задача дня · ${esc(lang)}</h2><p>${esc(task)}</p>`+
+ form('solution',`<label>Твоё решение<textarea rows="4" name="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" maxlength="3000" required></textarea></label>`,'Сохранить решение')+
  btn('codeTask','Отметить выполнение','full')+
- `<details><summary>Уровень и язык программирования</summary>${form('learning',fld('level','Английский',level,'text','required maxlength=15')+fld('language','Программирование',lang,'text','required maxlength=32'))}</details>`+
- note('Время отмечай в «Учёбе». Для диалога с продолжением включай отправку контекста перед запросом.'));
+ btn('reviewCode','Проверить с ИИ','outline full')+
+ note('Откроется черновик. Удали ключи и пароли перед отправкой.')+'</section>'+
+ '<details><summary>Диалог и план с ИИ</summary>'+
+ btn('practice','Диалог на английском · '+esc(level),'full')+btn('program','Мой учебный план с ИИ','full')+
+ note('Для диалога с продолжением разреши отправку контекста перед запросом.')+'</details>'+
+ '<details><summary>Прогресс и настройки</summary>'+
+ form('learning',fld('level','Английский',level,'text','required maxlength=15')+fld('language','Язык задачи дня',lang,'text','required maxlength=32'))+
+ (attempts.length?note('Дней с верным первым ответом · '+attempts.filter(s=>getDay(s).quiz==='ok').length+' из '+attempts.length):'')+
+ '</details>'+note('Время занятий отмечай в «Учёбе».')+'</div>');
  const f=$('solution');
  f.exercise={profile:p.id,day:date,task,lang};
  f.elements.code.value=d.code||'';

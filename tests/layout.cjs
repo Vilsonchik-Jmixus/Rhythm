@@ -37,7 +37,7 @@ async function test(browser,width,height){
  const close=()=>click('hide')
  try{
   await verify('welcome')
-  await click('area:project');await click('area:health');await click('area:habit')
+  await click('area:duo');await click('area:project');await click('area:health');await click('area:habit')
   await click('wizardNext');await click('subject:math');await verify('choices')
   await field('minutes',45)
   await field('project','Подготовить черновик интерфейса для длинного названия проекта')

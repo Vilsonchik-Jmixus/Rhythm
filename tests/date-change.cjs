@@ -30,7 +30,7 @@ cases.push(['focus-zone',{instant:mid},async({click,nav,submit,page,field,advanc
  assert.deepEqual(await run(()=>[day('2026-04-14').study.chess,!!p.focus]),[7,false])
 }])
 cases.push(['project-zone',{instant:mid},async({click,page,field,submit,active,advance,run,assert})=>{
- await click('area:duo');await click('area:project');await click('wizardNext')
+ await click('area:project');await click('wizardNext')
  await field('project','Экран');await submit('planPrefs');await click('acceptDay')
  const id=(await active()).tasks[0].id
  await click('startTask:'+id);await click('hide')
@@ -75,7 +75,7 @@ cases.push(['hidden-chat-draft',{instant:ts},async({click,page,field,submit,adva
  assert.equal(await run(()=>draft),'Напомни о покупках')
 }])
 cases.push(['notice-before-resume',{instant:'2026-04-14T21:10:00+03:00'},async({click,field,submit,active,advance,back,page,run,assert})=>{
- await click('wizardNext');await click('subject:math');await field('time','21:30')
+ await click('area:duo');await click('wizardNext');await click('subject:math');await field('time','21:30')
  await submit('planPrefs');await click('acceptDay')
  const id=(await active()).tasks[0].id
  await click('note');await field('text','На вечер');await field('reminder','2026-04-14T21:40');await submit('noteEdit')
@@ -107,7 +107,7 @@ cases.push(['food-day-time',{},async({click,field,submit,send,page,run,assert})=
  assert.deepEqual(await run(()=>day(today()).food.map(x=>[x.title,x.meal,x.time])),[['Салат','Завтрак','08:15']])
 }])
 cases.push(['planner-expired',{instant:'2026-04-14T21:10:00+03:00'},async({click,field,submit,run,advance,page,assert})=>{
- await click('wizardNext');await click('subject:math');await field('time','21:30')
+ await click('area:duo');await click('wizardNext');await click('subject:math');await field('time','21:30')
  await advance(3*3600000,true)
  if(await page.isVisible('#planPrefs'))await submit('planPrefs')
  if(await page.isVisible('[data-act=acceptDay]'))await click('acceptDay')
@@ -138,7 +138,7 @@ cases.push(['fall-repeat',{zone:'Europe/Berlin',instant:'2026-10-25T02:50:00+02:
 }])
 
 for(const type of [15,19])cases.push(['stale-'+type,{instant:'2026-04-14T21:10:00+03:00'},async({click,field,submit,run,assert})=>{
- if(type===15){await click('area:duo');await click('area:project')}
+ await click(type===15?'area:project':'area:duo')
  await click('wizardNext')
  if(type===15)await field('project','Прототип')
  else await click('subject:none')

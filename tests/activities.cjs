@@ -9,7 +9,7 @@ async function run(){
    const js=fn=>page.evaluate(fn)
    const photo=name=>width===390?snap(name):null
    try{
-    await click('area:duo');await click('area:habit')
+    await click('area:habit')
     await click('wizardNext');await field('habit','Читать перед сном')
     await submit('planPrefs');await click('acceptDay')
     const habit=(await active()).tasks[0]

@@ -1,0 +1,11 @@
+.project-status{display:inline-flex;align-items:center;gap:7px;max-width:100%;margin-bottom:6px;padding:7px 11px;border-radius:16px;background:#282840;color:#c5caff;font-size:14px;line-height:1.35}
+.project-status svg{width:17px;height:17px}
+.project-status.finished{color:var(--aqua);background:#103937}
+.project-status.past{color:#ffcca3;background:#30261f}
+.project-card .project-idea{margin:13px 0 3px;padding:14px 15px;border-radius:20px;background:#1b2233}
+.project-idea small{color:#c5caff}
+.project-idea h3{margin-top:5px}
+.project-card .project-idea p{margin:6px 0 0}
+.project-card details{margin-top:11px}
+.project-card summary{min-height:44px}
+#myProject .deadline-clear{display:block;min-height:44px;margin:-10px 0 0 auto}

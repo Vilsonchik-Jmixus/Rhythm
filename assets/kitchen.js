@@ -43,31 +43,39 @@ function meal(r={}){
  editId=r.id;
  const basis=r.basis||'1',src=r.label||r;
  const quantity=r.grams??100;
+ const weight=`<div id="portion" ${basis==='100'?'':'hidden'}>${num('grams','Вес порции, г',quantity,10000,1,'inputmode="decimal"')}</div>`;
  const options=meals.map(t=>choose(t,t,r.meal||mealNow())).join('');
  const records=Object.keys(p.days).sort().reverse().flatMap(k=>p.days[k].food||[]);
  const seen=new Set(),recent=records.filter(f=>{if(seen.has(f.title))return false;seen.add(f.title);return true}).slice(0,8);
  sheet(editId?'Изменить блюдо':'Добавить еду',
   (!r.title&&recent.length?'<details><summary>Повторить недавнее</summary>'+recent.map(f=>btn('repeatFood:'+f.id,esc(f.title)+(p.hideNutrition||f.k==null?'':' · '+fmt(+f.k)+' ккал'),'full')).join('')+'</details>':'')+
   form('food',
+   (!r.title?foodLabelPicker():'')+
    fld('title','Блюдо или продукт',r.title,'text','required maxlength=100 placeholder="Например, овсянка с творогом"')+
    `<div class="twin"><label>Приём пищи<select name="meal">${options}</select></label>${fld('time','Время',r.time||secondsNow(),'time')}</div>`+
+   (p.hideNutrition?weight:'')+
    (p.hideNutrition?'<details class="meal-data"><summary>Указать калории и БЖУ</summary>':'')+
-   `<label>Пищевая ценность<select name="basis">${choose('1','За всю порцию',basis)}${choose('100','На 100 г продукта',basis)}</select></label>
-   <div id="portion" ${basis==='100'?'':'hidden'}>${num('grams','Вес порции, г',quantity,10000,1,'inputmode="decimal"')}</div>`+
+   `<label>Пищевая ценность<select name="basis">${choose('1','За всю порцию',basis)}${choose('100','На 100 г продукта',basis)}</select></label>`+
+   (p.hideNutrition?'':weight)+
    num('k','Ккал с этикетки',src.k??'',30000,0,'placeholder="Или оставь пустым для расчёта"')+
    `<div class="food-nutrients">${macroNames.map((x,i)=>num('m'+i,x+', г',src['m'+i]??'',3000,0,'')).join('')}</div>
     <div id="foodPreview" class="estimate" aria-live="polite"></div>`+
    note('Для записи хватит названия. Если укажешь все три БЖУ, посчитаю калории. У значения с этикетки приоритет.')+
+   '<div id="labelWish" hidden>'+checkRow('rememberLabel','Сохранить в «Мои продукты»',false)+'</div>'+
    (p.hideNutrition?'</details>':'')+
    (r.origin?note('Источник · '+esc(r.origin)):''),
    editId?'Сохранить изменения':'Записать в дневник')+
    (editId?btn('delFood:'+editId,'Удалить запись','danger full ghost'):''));
- $('food').entry=r;updateFoodPreview()
+ $('food').entry=r;
+ for(const field of nutrients)$('food').elements[field].step='any';
+ updateFoodPreview();$('food').initial=draftSignature($('food'))
 }
 function updateFoodPreview(){
  const f=$('food');if(!f)return;
+ f.elements.grams.disabled=f.elements.basis.value!=='100';
  const data=Object.fromEntries(new FormData(f));
  const m=foodMath(data,'diary');
+ if($('labelWish'))$('labelWish').hidden=data.basis!=='100';
  $('foodPreview').innerHTML=m.error?esc(m.error):m.k==null?
   (nutrients.every(k=>m[k]==null)?'Можно записать без подсчёта':foodUnits(m)+'<small>Сохраню заполненные поля</small>'):
   `<strong>${m.estimated?'≈ ':''}${fmt(m.k)} ккал</strong> · за порцию<small>${foodUnits(m)}</small>`+
@@ -75,6 +83,7 @@ function updateFoodPreview(){
 }
 function saveFood(f,r){
  if(!f.isConnected||f.recorded)return;
+ if(f.menuRequest?.ingredients&&!confirmIngredients(f))return;
  const s=f.batchDate||f.chatDay||date,old=f.entry;
  if(s>today())return toast('Для будущего дня используй меню. Еду отмечай после приёма пищи.');
  if(s===today()&&r.time>secondsNow())return toast('Укажи время, которое уже наступило');
@@ -82,6 +91,8 @@ function saveFood(f,r){
  const v=f.batchDate?readServing(f):foodMath(r,'diary');
  if(v.error)return toast(v.error);
  const entry={...v,id:old.id||uid(),revision:uid(),title:r.title.trim(),meal:r.meal,time:r.time,origin:old.origin||'',menuId:old.menuId||''};
+ const labels=foodLabelsToAdd(f,r,entry);
+ if(labels.error)return toast(labels.error);
  const list=day(s).food;
  if(!old.id&&old.menuId&&list.some(f=>f.menuId===old.menuId))return toast('Это блюдо уже есть в дневнике');
  if(old.id){
@@ -89,6 +100,7 @@ function saveFood(f,r){
   if(index<0)return toast('Открой блюдо заново');
   list[index]=entry
  }else list.push(entry);
+ if(labels.added.length)p.foodLabels=[...labels.added,...personalLabels()];
  f.recorded=true;
  if(f.menuRequest)recordServingReply(f.menuRequest,entry,s);
  recordProposal();done(p.hideNutrition||v.k==null?'Блюдо записано':'Записано · '+fmt(v.k)+' ккал');reactReef();
@@ -132,7 +144,7 @@ function nutrition(){
   ${btn('meal',ic('plus')+' Добавить еду','action full')}
   <div class="two-actions">${btn('photo',ic('photo')+' По фото','row center')}${btn('foodChat',ic('wave')+' По БЖУ','row center')}</div>
   ${miniTitle('Планирование')}
-  ${rows(selectionRow('batchMeal','food','Домашнее блюдо','Рассчитать порцию по составу и весу','mint')+selectionRow('go:kitchen','basket','Меню и корзина','Что приготовить и сколько докупить','amber')+selectionRow('waterPanel','water','Вода',day().water!=null?fmt(day().water)+' мл':'Мой объём за день','sky'))}
+  ${rows(selectionRow('batchMeal','food','Домашнее блюдо','Рассчитать порцию по составу и весу','mint')+selectionRow('foodLabels','book','Мои продукты',personalLabels().length?'Этикеток · '+personalLabels().length:'Сохранить этикетку на 100 г')+selectionRow('go:kitchen','basket','Меню и корзина','Что приготовить и сколько докупить','amber')+selectionRow('waterPanel','water','Вода',day().water!=null?fmt(day().water)+' мл':'Мой объём за день','sky'))}
   ${show?`<details class="food-weight"><summary>Как посчитано</summary>${note('Суммирую только записи дневника. Меню и покупки здесь не учитываются. Для записей без ккал беру 4 ккал на грамм белков и углеводов, 9 на грамм жиров. Значения приблизительные.')}</details>`:''}
   <details class="food-weight"><summary>Вес ${show&&day().weight?'· '+fmt(+day().weight)+' кг':''}</summary>${weightBlock()}</details>
  </section>`
@@ -386,7 +398,7 @@ function menuPrompt(){
   btn('sampleMenu','Открыть пример без сети','ghost full'))
 }
 function foodClick(act,id){
- if(servingClick(act,id)||reviseMenuClick(act,id))return true;
+ if(servingClick(act,id)||reviseMenuClick(act,id)||foodLabelClick(act,id))return true;
  const menu=kitchenNow();
  switch(act){
  case 'nutritionNumbers':p.hideNutrition=!p.hideNutrition;done();break;
@@ -438,6 +450,7 @@ function foodSubmit(f,r){
  const menu=kitchenNow();
  switch(f.id){
  case 'food':saveFood(f,r);break;
+ case 'foodLabel':saveFoodLabel(f,r);break;
  case 'mealIdeasForm':ideaResults(r);break;
  case 'menuBounds':{
   const base={budget:+r.budget,people:+r.people,shop:r.shop.trim()};

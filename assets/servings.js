@@ -44,7 +44,9 @@ function readServing(f){
   Object.fromEntries(nutrients.map(k=>[k,value(f.elements['whole_'+k])])):null;
  const items=total?[]:[...f.querySelectorAll('.batch-item')].map(row=>{
   const field=k=>row.querySelector('[data-part="'+k+'"]');
-  return {name:field('name').value.trim(),amount:value(field('amount')),...Object.fromEntries(nutrients.map(k=>[k,value(field(k))]))}
+  const source=row.dataset.source;
+  return {name:field('name').value.trim(),amount:value(field('amount')),...Object.fromEntries(nutrients.map(k=>[k,value(field(k))])),
+   ...(['menu','sample','label','manual','unknown'].includes(source)?{source}:{})}
  });
  const byWeight=mode==='weight';
  return servingMath({items,total,mode,output:byWeight?value(f.elements.cooked):null,portion:byWeight?value(f.elements.portionGrams):null,percent:mode==='part'?value(f.elements.percent):null})
@@ -78,9 +80,11 @@ function previewServing(){
   const name=row.querySelector('[data-part="name"]').value.trim();
   const amount=+row.querySelector('[data-part="amount"]').value;
   row.querySelector('summary span').textContent=name||'Ингредиент';
-  row.querySelector('summary b').textContent=amount?servingNumber(amount)+' г':''
+  row.querySelector('summary b').textContent=amount?servingNumber(amount)+' г':'';
+  updateIngredientCaption(row,amount)
  }
  const x=readServing(f),out=$('foodPreview');
+ if(f.menuRequest?.ingredients)return previewIngredients(f,x);
  if(x.error){out.textContent=x.error;return}
  const what=servingAmount(x.batch);
  const unknown=nutrients.some(k=>x[k]==null);
@@ -91,13 +95,21 @@ function previewServing(){
   (mode!=='all'&&x.whole.k!=null?'<small>Всё блюдо · '+servingNumber(x.whole.k)+' ккал</small>':'')+
   (unknown?'<small>Учту только заполненные показатели.</small>':'')
 }
-function batchRow(item={},idx=0,expanded=false){
+function batchRow(item={},idx=0,expanded=false,report=null){
  const input=(key,label,max,min=0)=>`<label>${label}<input data-part="${key}" name="part${idx}_${key}" type="number" inputmode="decimal" min="${min}" max="${max}" step="any" value="${esc(item[key]??'')}" ${key==='amount'?'required':''}></label>`;
- return `<details class="batch-item" ${expanded?'open':''}>
- <summary><span>${esc(item.name||'Ингредиент')}</span><b>${item.amount?servingNumber(+item.amount)+' г':''}</b></summary>
+ const keep=report?.query?'':checkRow('part'+idx+'_keep','Сохранить в «Мои продукты»',false);
+ const weight=input('amount','В блюде, г',10000,.1);
+ const calorie=input('k','Ккал на 100 г',1000);
+ const macros=`<div class="food-nutrients">${['Б','Ж','У'].map((t,i)=>input('m'+i,t+' на 100 г',100)).join('')}</div>`;
+ const hidden=p.hideNutrition&&report;
+ const values=hidden?weight+'<details class="part-numbers"><summary>Данные этикетки</summary>'+calorie+macros+keep+'</details>':
+  '<div class="twin">'+weight+calorie+'</div>'+macros+keep;
+ return `<details class="batch-item" data-index="${idx}" data-source="${esc(item.source||'')}" data-piece="${esc(item.pieceNote)}" data-reason="${esc(item.reason)}" ${expanded?'open':''}>
+ <summary><div class="flex"><span>${esc(item.name||'Ингредиент')}</span><small data-part-info></small></div><b>${item.amount?servingNumber(+item.amount)+' г':''}</b></summary>
+ ${item.offerDry?btn('useDryWeight:'+idx,item.key==='chicken'?'Взвешивал сырое филе':'Взвешивал до варки','outline full')+note('Если взвешивал после приготовления, укажи данные готового продукта.'):''}
+ ${foodLabelPicker(true)}
  <label>Продукт<input data-part="name" name="part${idx}_name" required maxlength="90" value="${esc(item.name||'')}" placeholder="Например, рис сухой"></label>
- <div class="twin">${input('amount','В блюде, г',10000,.1)}${input('k','Ккал на 100 г',1000)}</div>
- <div class="food-nutrients">${['Б','Ж','У'].map((t,i)=>input('m'+i,t+' на 100 г',100)).join('')}</div>
+ ${values}
  ${btn('dropPart:'+idx,'Убрать продукт','text-button batch-drop')}</details>`
 }
 function showServing(entry={},s=date,request=null){
@@ -141,7 +153,7 @@ function addPart(item={}){
  const f=$('food'),list=$('parts');if(!f?.batchDate)return;
  if(list.children.length>=60)return toast('В блюде уже 60 продуктов');
  for(const row of list.children)row.open=false;
- list.insertAdjacentHTML('beforeend',batchRow(item,f.nextPart++,true));
+ list.insertAdjacentHTML('beforeend',batchRow(item,f.nextPart++,true,f.menuRequest?.ingredients?f.menuRequest:null));
  list.lastElementChild.querySelector(item.name?'[data-part="amount"]':'[data-part="name"]').focus();
  previewServing()
 }
@@ -224,7 +236,7 @@ function parseServing(text,selectedDay,now){
  return req
 }
 function servingFromChat(text){
- const req=parseServing(text,date,today());if(!req)return false;
+ const req=parseServing(text,date,today());if(!req)return reviewIngredients(text);
  const matching=p.menus?.[req.day]?.dishes.filter(d=>!req.meal||req.meal===d.meal)||[];
  if(req.day>today())toast('Укажи уже прошедший день или сегодня');
  else if(req.finish)finishPortionRequest(req);
@@ -239,9 +251,12 @@ function servingFromChat(text){
  return true
 }
 function recordServingReply(req,entry,s){
- const part=entry.batch?servingAmount(entry.batch):entry.grams?servingNumber(entry.grams)+' г':'';
- const label=[stamp(s),entry.meal,entry.title,part].filter(Boolean).join(' · ')+(p.hideNutrition||entry.k==null?'':'\n'+servingLine(entry));
- p.messages.push({date,mine:true,text:req.text,local:true},{id:uid(),date,text:'',logged:label,changes:[{type:'food',s,id:entry.id,revision:entry.revision,priorFood:req.priorFood}],local:true});
+ const part=req.ingredients?'1 порция':entry.batch?servingAmount(entry.batch):entry.grams?servingNumber(entry.grams)+' г':'';
+ const details=req.ingredients?ingredientTotals(entry):null;
+ const facts=details?entry.k==null?'Общий итог неизвестен':details.calories+'\n'+details.macros:entry.k==null?'':servingLine(entry);
+ const label=[stamp(s),entry.meal,entry.title,part].filter(Boolean).join(' · ')+(p.hideNutrition||!facts?'':'\n'+facts);
+ const source=req.ingredients||req.titleOnly?{date:req.chatDay,private:true,local:true}:{date,local:true};
+ p.messages.push({...source,mine:true,text:req.text},{...source,id:uid(),text:'',logged:label,changes:[{type:'food',s,id:entry.id,revision:entry.revision,priorFood:req.priorFood}]});
  draft='';transcript=false
 }
 
@@ -263,6 +278,8 @@ function foodWeights(text){
  return {...request,plain,per100,portion:grams(part),output:grams(mass),k:kcal?+kcal[1]:null,title:title?title[0].toUpperCase()+title.slice(1):'Домашнее блюдо'}
 }
 function weightedChat(text,macros,preview=false){
+ if(labelFromCommand(text,macros,preview)||printedFoodQuestion(text,preview))return true;
+ if(preview&&foodReportRequest(text,true))return true;
  const spec=foodWeights(text),{plain,day:s,portion,output,per100,time,meal:slot,k,title}=spec;
  if(/(?:(?:^|\s)(?:не|он|она|друг|завтра|позавчера|если|хочу|планирую|буду)(?:\s|$))|дней назад/.test(plain))return false;
  if(!per100&&(k!=null||macros?.label)&&/кастрюл|на вс[ею] |всего |весит|после готовки|выход|приготовил|вышло|получилось|все блюдо/.test(plain)&&

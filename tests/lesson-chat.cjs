@@ -11,7 +11,7 @@ async function runTests(b,width){
   await snap('lesson-chat-'+width+'-'+name)
  }
  try{
-  await click('wizardNext');await click('subject:chess');await field('time','13:15');await submit('planPrefs');await click('acceptDay')
+  await click('area:duo');await click('wizardNext');await click('subject:chess');await field('time','13:15');await submit('planPrefs');await click('acceptDay')
   const task=(await active()).tasks[0]
   assert.equal(task.subject,'chess')
   await to('chat')

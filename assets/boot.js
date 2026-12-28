@@ -25,6 +25,7 @@ function writeFailure(){
 $('retrySave').addEventListener('click',()=>{
  if(!save())return;
  $('writeProblem').hidden=true;$('shade').inert=false;
+ if($('codePractice')?.lesson&&$('practiceHome')?.hidden){leaveCodePractice();toast('Прогресс сохранён');return}
  hide();render();toast('Изменения сохранены');offerTour(true)
 });
 $('cancelSave').addEventListener('click',()=>{

@@ -5,7 +5,7 @@ async function check(browser,width,animate){
  const {page,errors,click,field,submit,snap,active}=await createApp(browser,{width,height:width===320?632:792,animate})
  const run=f=>page.evaluate(f)
  try{
-  await click('wizardNext');await click('subject:music')
+  await click('area:duo');await click('wizardNext');await click('subject:music')
   await field('minutes',10);await field('time','15:00');await submit('planPrefs')
   await click('acceptDay')
   const before=await active()

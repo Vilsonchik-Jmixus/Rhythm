@@ -21,6 +21,8 @@ function restoreProfile(u,alarms){
  const require=ok=>{if(!ok)throw Error('backup')};
  require(record(u)&&u.v2&&typeof u.name==='string'&&record(u.days)&&Array.isArray(u.quiet)&&u.quiet.length===2&&u.quiet.every(isClock));
  for(const k of ['habits','studies','messages','reminders','labs','visits'])require(objects(u[k]));
+ if(u.foodLabels!=null)require(validFoodLabels(u.foodLabels));
+ if(u.codePractice!=null)require(validCodePractice(u.codePractice));
  if(u.personalSteps!=null){
   require(record(u.personalSteps));
   for(const [k,v] of Object.entries(u.personalSteps))require(Object.hasOwn(kinds,k)&&typeof v==='string'&&v.length<=140)
@@ -45,6 +47,7 @@ function restoreProfile(u,alarms){
   require(objects(u.workProjects));
   for(const x of u.workProjects){
    require(typeof x.id==='string'&&typeof x.title==='string'&&typeof x.goal==='string'&&x.title.length<=60&&x.goal.length<=160);
+   if(x.deadline!=null)require(validDate(x.deadline)&&x.deadline>='1900-01-01'&&x.deadline<='2099-12-31');
    projectGoals.add(x)
   }
  }
@@ -87,6 +90,9 @@ function restoreProfile(u,alarms){
  upgrade(u);
  require(objects(u.tasks)&&objects(u.notes)&&Array.isArray(u.trackers)&&record(u.dayPlans)&&record(u.routine));
  require(Array.isArray(u.routine.areas)&&isClock(u.routine.time));
+ require(validActivityHours(u));
+ if(u.routine.bounds!=null)require(objects(u.routine.bounds)&&u.routine.bounds.length<=2&&u.routine.bounds.every(v=>isClock(v.time)&&Number.isInteger(v.until)&&v.until>timeInt(v.time)&&v.until<=1440));
+ if(u.routine.split)require(isClock(u.routine.secondTime)&&Number.isInteger(u.routine.secondMins)&&u.routine.secondMins>0&&u.routine.secondMins<=240&&u.routine.minutes>u.routine.secondMins&&u.routine.minutes-u.routine.secondMins<=240);
  for(const t of u.tasks){
   require(validDate(t.day)&&isClock(t.time)&&typeof t.title==='string'&&Number.isInteger(t.mins)&&(t.mins>=1||t.mins===0&&t.kind==='duo'&&t.state==='done'&&t.reportOnly===true)&&t.mins<=1440);
   if(t.kind==='duo'&&t.subject)require(Object.hasOwn(topicInfo,t.subject));
@@ -115,7 +121,7 @@ function restoreProfile(u,alarms){
   require(validDate(n.day)&&typeof n.text==='string'&&typeof n.title==='string'&&(!n.reminder||localTime(n.reminder)));
   if(!alarms&&n.reminder){n.savedReminder=n.reminder;n.reminder=''}
  }
- for(const key of ['focus','balance','lastCheck','returnLesson','voiceConsent','unreadCoach'])delete u[key];
+ for(const key of ['focus','balance','lastCheck','returnLesson','voiceConsent','unreadCoach','preciseAlerts'])delete u[key];
  u.readAloud=false;u.autoBalance=false;u.autoWatch=false;u.dialogue=!!(alarms&&u.dialogue===true&&u.reminders.some(r=>r.on&&[4,8,9].includes(r.type)));u.coachAI=false;
  return u
 }

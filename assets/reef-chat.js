@@ -8,7 +8,8 @@ function messageView(m){
  let body=`<div class="bubble ${m.mine?'mine':''}">${mark?'<small class="sender">'+esc(mark)+'</small>':''}${esc(m.text)}${receipt(m)}</div>`;
  if(!m.mine&&m.text)body+=readButton(m.id);
  if(m.id&&Object.hasOwn(summaryActions,m.summary))body+=btn('summary:'+m.id,summaryActions[m.summary][1],'outline full');
-  if(m.coach)body+=btn(m.coach===4?'reflect':m.coach===8?'buildDay':'go:study',m.coach===4?'Итоги дня':m.coach===8?'План на сегодня':'К занятиям','outline full');
+  if(m.coach&&m.answered)body+=btn('main:agenda',ic('ok')+(m.answered==='rest'?' День без новых дел':' План сохранён'),'row center outline full');
+ else if(m.coach)body+=btn(m.coach===4?'reflect':m.coach===8?'buildDay':'go:study',m.coach===4?'Итоги дня':m.coach===8?'План на сегодня':'К занятиям','outline full');
  if(m.profile)body+=btn('editProfile:'+m.id,'Проверить изменения профиля','full action');
  if(m.food)body+=btn('proposal:'+m.id,esc(m.food.title)+' · ≈ '+fmt(+m.food.k)+' ккал · Проверить','full outline');
  if(m.suggestions?.length)body+=btn('aiPreview:'+m.id,'Проверить предложенные записи','full outline');
@@ -58,6 +59,7 @@ function chatExtras(){
   selectionRow('pauseSupport','wave','Побыть с Рифом','Минута без записи')+
   selectionRow('note','edit','Личная заметка','С напоминанием или без него')+
   selectionRow('duo','headphones','Урок Duolingo','Выбрать предмет','purple')+
+  selectionRow('codePractice','code','Код с Рифом','Упражнения на телефоне','purple')+
   selectionRow('newTask:project','code','Добавить проект')+
   selectionRow('coaching','bell','Вопросы Рифа')+
   selectionRow('trainer','wave','Команды и режим тренера')+
@@ -230,6 +232,8 @@ function submitReef(){
  }
  if(supportFromChat(text))return;
  if(attachment||medical||coachDraft)return prepare();
+ const change=changeDayIntent(text);
+ if(change)return openChangeDay(change);
  if(reminderIntent.test(text))return reminderFromChat(text);
  if(command(text))return;
  if((!p.noLocal||/^\/вечер$/i.test(text))&&eveningIntent(text))return eveningReview(/сегодня/i.test(text)?today():date,text);

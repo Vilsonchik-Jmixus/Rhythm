@@ -208,3 +208,28 @@
 #wholeLabel[open] summary:before{content:'−'}
 #wholeLabel .food-nutrients{margin:8px 0}
 .inline-draft{display:block;color:#ffcd9d;font-size:13px;text-align:center;padding:3px 4px}
+/* Local labels and editable ingredients in chat. */
+.label-list{margin:12px 0}
+.label-list>.row+.row{border-top:1px solid var(--line)}
+.label-list .food-entry{padding:10px 0;text-align:left;overflow-wrap:anywhere}
+.label-list small{color:var(--dim)}
+.label-basis>.food-nutrients,.batch-item .twin,.record-settings .twin{align-items:end}
+.label-basis>.food-nutrients{margin-top:7px}
+#labelWish .choice-line,.batch-item .choice-line{display:flex;align-items:center;font-size:14px}
+.batch-item [data-part-info]{color:var(--dim);display:block;font-size:12px;font-weight:450;line-height:1.35}
+.batch-item [data-part-info]:empty{display:none}
+.batch-item.part-review [data-part-info]{color:#fdc692}
+.batch-item>summary{padding-block:8px;cursor:pointer}
+.batch-item small,.food-warning{overflow-wrap:anywhere}
+.chat-composition #parts{margin-top:0}
+.chat-composition>.row svg,.record-settings svg{width:18px;height:18px;flex-shrink:0}
+.record-settings>summary{display:flex;gap:8px;align-items:center;color:var(--aqua);min-height:44px;font-size:14px}
+.food-warning{background:#352b29;color:#ffcfad;border-radius:16px;padding:12px 14px 6px;font-size:14px}
+.food-warning .choice-line{margin:4px 0}
+#food .part-numbers summary{font-size:14px}
+@media(max-width:355px){
+ .batch-item .food-nutrients,.label-basis .food-nutrients{gap:5px}
+ .batch-item .food-nutrients label,.label-basis .food-nutrients label{font-size:12px}
+ .batch-item .food-nutrients input,.label-basis .food-nutrients input{padding-inline:7px}
+}
+.batch-item[open] .part-numbers:not([open])>summary:before{content:'+'}

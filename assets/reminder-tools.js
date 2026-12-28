@@ -6,7 +6,7 @@ function scheduleIds(user){
  let changed=false;
  const used=new Set();
  for(const entry of user.reminders){
-  if(entry.type!==7)continue;
+  if(entry.type!==7&&entry.type!==19)continue;
   if(!/^[a-z0-9]{5,40}$/.test(entry.id||'')||used.has(entry.id)){
    entry.id=uid();changed=true
   }
@@ -21,7 +21,7 @@ function scheduleSignal(r){
  const topic=scheduleSubject(r);
  const type=topic?p.privateDuo?18:topicInfo[topic][2]:r.type;
  const days=r.type===19?[...r.days].filter(day=>!p.reminders.some(x=>x.on&&scheduleSubject(x)&&x.days.includes(day))).join(''):r.days;
- return {type,time:r.time,days,skip:repeatSkips(r),...(r.type===7?{ref:r.id}:{})}
+ return {type,time:r.time,days,skip:repeatSkips(r),...([7,19].includes(r.type)?{ref:r.id}:{})}
 }
 function studySchedules(){
  const existing=p.reminders.filter(r=>scheduleSubject(r));
@@ -65,6 +65,7 @@ function commitSchedule(f,data,fd){
  if(data.on&&!days){toast('Выбери дни недели');return false}
  if(data.on&&inQuiet(data.time)){toast('Выбери время вне тихих часов или измени их в напоминаниях');return false}
  const entry={type:kind,on:!!data.on,time:data.time,days};
+ if(kind===19)entry.id=prev?.id||uid();
  if(kind===7){
   entry.id=prev?.id||uid();
   entry.name=(data.name||'').trim();
@@ -90,7 +91,7 @@ function alertActions(allowed){
  return allowed?btn('tryNotice','Проверить уведомление','full outline')+btn('permit','Настройки Android','full ghost'):''
 }
 function refreshPermissionViews(){
- refreshAlertAccess();
+ refreshAlertAccess();refreshPrecision();
  const allowed=Ritm.allowed();
  if($('timerNotice')&&allowed)$('timerNotice').remove();
  updateVisitHint();
@@ -151,6 +152,14 @@ function staleReminder(){
  go('agenda');toast('Это напоминание уже не действует. Проверь расписание в плане.')
 }
 function scheduleNotice(type,ref,due){
+ if(type===19){
+  const r=p.reminders.find(r=>r.type===19&&(ref?r.id===ref:due&&wallStamp(today(),r.time)===due));
+  if(r){
+   const t=moodOccurrence(r,today());
+   if(!t||!noticeIsCurrent(r,due)){staleReminder();return true}
+   go('agenda');chooseSubject(t.id,true);return true
+  }
+ }
  if(!ref)return false;
  const index=p.reminders.findIndex(r=>r.type===7&&r.id===ref);
  if(index<0){
@@ -181,13 +190,14 @@ function repeatLesson(r,fromNotice=false){
  const info=inQuiet(r.time)?'В это время действуют тихие часы.':!Ritm.allowed()?'Уведомления в Android выключены.':'';
  sheet('Урок Duolingo',`<div class="task-brief"><div class="flex">${tagText((current?'Сегодня':stamp(date))+' · '+r.time)}<h3>${esc(subject)}</h3>${note(current?'Начнём с одного урока?':'По расписанию · '+(r.mins||10)+' мин')}</div>${reef('study','small-pet',true)}</div>`+
   (current?btn('repeatStart:'+id,ic('play')+' Открыть Duolingo','full action row center')+
+   dailyChoices(scheduledLessons(date).find(t=>t.repeatId===id))+
    btn('repeatChoose:'+id,'Другой предмет сегодня','full outline')+
    note('Выбери курс в Duolingo. Когда вернёшься, я спрошу о занятии.')+
    btn('repeatDone:'+id,'Отметить пройденный урок','full outline'):'')+
-  (info?note(info):'')+
+  (info?note(info):'')+resolveTimeButton(scheduledLessons(date).find(t=>t.repeatId===id))+
   btn('repeatOnce:'+id,'Изменить только на этот день','full')+
   btn('alarm:'+p.reminders.indexOf(r),'Изменить расписание','full ghost')+
-  btn('repeatSkip:'+id,current?'Пропустить сегодня':'Пропустить в этот день','full ghost'));
+  (current?'':btn('repeatSkip:'+id,'Пропустить в этот день','full ghost')));
  $('sheet').repeatInfo={id,day:date,time:r.time,fromNotice,topic}
 }
 function repeatEntry(id){
@@ -210,7 +220,7 @@ function repeatLaunch(id,choice,action='start'){
   return taskEditor(single)
  }
  if(action==='skip'){
-  const task=materializeRepeat(lesson);task.state='skip';
+  acknowledgeTask(lesson);const task=materializeRepeat(lesson);task.state='skip';
   return done('Урок пропущен. Расписание осталось прежним.')
  }
  if(!isToday())return staleReminder();
@@ -261,3 +271,48 @@ function updateVisitHint(){
 function timerHint(){
  return Ritm.allowed()?'':`<div id="timerNotice">${note('Таймер идёт. Чтобы получить сигнал с закрытым приложением, разреши уведомления.')+btn('permit','Разрешить в Android','full ghost')}</div>`
 }
+
+function deliveryState(){
+ const wants=p?.preciseAlerts===true,can=!!Ritm.preciseAccess?.();
+ const at=Number(Ritm.nextSignal?.())||0;
+ const ready=Ritm.allowed();
+ const mode=wants?can?'Точный режим':'Нет доступа к точным сигналам':'Обычный режим';
+ let next='';
+ if(at>0&&Number.isSafeInteger(at)&&at<8640000000000000){
+  const moment=new Date(at),s=iso(moment);
+  const atDay=s===today()?'Сегодня':s===shift(today(),1)?'Завтра':stamp(s);
+  next=atDay+' в '+moment.toTimeString().slice(0,5)
+ }
+ return {wants,can,ready,mode,next}
+}
+function deliveryRow(){
+ const {ready,mode,next}=deliveryState();
+ return rows(selectionRow('deliveryPanel','clock','Точность напоминаний',
+  ready?next?mode+' · '+next:mode:'Уведомления выключены','purple'))
+}
+function deliveryDetails(){
+ const {wants,can,ready,mode,next}=deliveryState();
+ const timing=ready?next?'Ближайший сигнал · '+next.toLocaleLowerCase('ru'):'Пока нет запланированных сигналов.':'Сначала разреши уведомления в Android.';
+ return '<div class="task-brief"><div class="flex">'+tagText('Сейчас')+'<h3>'+esc(mode)+'</h3>'+note(esc(timing))+'</div>'+reef('welcome','small-pet',true)+'</div>'+
+  (!ready?btn('permit','Разрешить уведомления','action full'):'')+
+  note(wants&&can?'Риф запрашивает точное время для напоминаний и таймера этого профиля. Это может увеличить расход батареи.':'Android иногда объединяет напоминания и доставляет их позже. Если важна конкретная минута, можно включить точный режим. Он может увеличить расход батареи.')+
+  (!can?note('Нужен доступ к будильникам и напоминаниям. Пока он выключен, действует обычный режим.'):'')+
+  (ready&&(!can||!wants)?btn('enablePrecision',can?'Включить точный режим':'Разрешить точные сигналы в Android','action full'):'')+
+  (wants?btn('defaultPrecision','Вернуть обычный режим','full outline'):'')+
+  note('Тихие часы действуют в обоих режимах, кроме таймера. Задержки всё равно возможны.')+
+  btn('alerts','К напоминаниям','ghost full')
+}
+function refreshPrecision(){
+ if(!p||!Ritm.preciseAccess)return;
+ if($('deliveryLink'))$('deliveryLink').innerHTML=deliveryRow();
+ if($('deliveryDetails'))$('deliveryDetails').innerHTML=deliveryDetails()
+}
+function adjustPrecision(enable){
+ if(!p||!Ritm.preciseAccess)return;
+ if(enable&&!Ritm.allowed())return Ritm.permit();
+ p.preciseAlerts=enable;
+ if(!save())return;
+ refreshPrecision();
+ if(enable&&!Ritm.preciseAccess())Ritm.askForPrecision?.()
+}
+window.precisionUnavailable=()=>toast('Не удалось открыть настройки. Найди «Будильники и напоминания» в Android.');

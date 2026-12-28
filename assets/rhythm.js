@@ -127,12 +127,13 @@ function coverWaves(){
 
 function upgradeRhythm(u){
  u.tasks??=[];u.notes??=[];u.trackers??=['food','sleep','habits'];
- identifyStudyGoals(u);scheduleIds(u);
+ identifyStudyGoals(u);
  u.routine??={areas:['duo'],minutes:25,energy:1,time:'13:15',remind:true};
  if(u.setup23&&u.ready3==null)u.ready3=true;
  if(u.ready3)u.guide21=true;
  u.dayPlans??={};u.firstDay??=today();
  if(!u.reminders.some(r=>r.type===19))u.reminders.push({type:19,time:'09:15',days:'1234567',on:false});
+ scheduleIds(u);
 }
 function activeHeader(){
  const primary=Object.hasOwn(baseTabs,tab);

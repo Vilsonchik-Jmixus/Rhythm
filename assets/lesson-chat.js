@@ -269,8 +269,9 @@ function undoLessonReport(a){
   const entry=d.lessons?.find(x=>x.source===a.id&&x.topic===a.topic&&x.amount===a.mins);
   if(!entry||!entry.manualTotal&&d.study[a.topic]<a.mins)return false;
   if(!entry.manualTotal){
-   d.study[a.topic]-=a.mins;
-   if(!d.study[a.topic]&&a.prev==null)delete d.study[a.topic]
+   const next=Math.round((d.study[a.topic]-a.mins)*10)/10;
+   if(a.prev===0&&!next)d.study[a.topic]=0;
+   else updateLessonTotal(d,a.topic,next)
   }
   d.lessons=d.lessons.filter(x=>x!==entry)
  }

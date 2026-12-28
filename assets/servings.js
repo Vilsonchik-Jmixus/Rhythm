@@ -214,7 +214,7 @@ function finishPortionRequest(req){
  if(candidates.length===1)return completePortion(req,candidates[0]);
  if(!candidates.length)return sheet('Проверь дневник',note('За '+stamp(req.day)+' нет неполной порции из меню. Проверь запись, если это другое блюдо.')+
   btn('go:diary','Питание за день','action full')+btn('hide','Уточнить','ghost full'));
- sheet('Какое блюдо доел?',note('Изменю одну запись за '+stamp(req.day)+'. Сначала покажу расчёт.')+
+ sheet('Какое блюдо доел?',note('Изменю одну запись за '+dateInSentence(req.day)+'. Сначала покажу расчёт.')+
   candidates.map(f=>btn('finishPortion:'+f.id,esc(f.meal+' · '+f.title+' · '+servingAmount(f.batch)),'outline full')).join('')+btn('hide','Уточнить','ghost full'));
  $('sheet').servingRequest=req
 }

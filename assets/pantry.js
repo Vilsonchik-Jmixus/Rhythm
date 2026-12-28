@@ -131,6 +131,17 @@ function rankPantryGroups(request,groups){
   price:t.price,previous:t.packs,wanted:preferred.has(t.id)
  }));
  const demand=new Int32Array(items.length),current=[],choices=[];
+ // One occurrence per meal, irrespective of how many people eat it or how
+ // often an item was split into ingredients of an existing dish.
+ const occurrences=whole?new Int32Array(items.length):null;
+ if(whole){
+  const mealsByItem=new Map();
+  for(const dish of menu.dishes)for(const part of dish.parts){
+   if(!mealsByItem.has(part.item))mealsByItem.set(part.item,new Set());
+   mealsByItem.get(part.item).add(dish.meal)
+  }
+  for(const [id,names] of mealsByItem)occurrences[lookup.get(id)]=names.size
+ }
  const existing=menu.dishes.map(d=>recipeTotals(menu,d));
  const prepared=groups.map(options=>options.map(dish=>({
   dish,b:recipeTotals(menu,dish).m0,
@@ -139,10 +150,17 @@ function rankPantryGroups(request,groups){
  let priceMissing=false,minCost=null;
  function evaluate(proteinTotal){
   let checkout=0,atHome=true,usesStock=false,missing=false,coverage=0,more=0;
+  let peak=0,unique=0,repeated=0;
   for(let i=0;i<items.length;i++){
    const t=items[i],extra=demand[i];
    if(!extra&&!t.grams)continue;
    const needed=t.grams+extra;
+   if(whole){
+    unique++;
+    const used=occurrences[i];
+    if(used>peak)peak=used;
+    if(used>1)repeated+=used-1
+   }
    if(extra){
     if(t.wanted)coverage++;
     if(t.home>t.grams)usesStock=true
@@ -158,15 +176,15 @@ function rankPantryGroups(request,groups){
   if(missing){priceMissing=true;return}
   checkout=cash(checkout);
   if(checkout>menu.budget){minCost=Math.min(minCost??Infinity,checkout);return}
-  choices.push({dishes:current.slice(),atHome,usesStock,coverage,more,total:checkout,b:proteinTotal==null?-1:foodValue(proteinTotal)})
+  choices.push({dishes:current.slice(),atHome,usesStock,coverage,more,peak,unique,repeated,total:checkout,b:proteinTotal==null?-1:foodValue(proteinTotal)})
  }
  function visit(depth,b){
   if(depth===prepared.length)return evaluate(b);
   for(const choice of prepared[depth]){
    current[depth]=choice.dish;
-   for(const [i,g] of choice.parts)demand[i]+=g;
+   for(const [i,g] of choice.parts){demand[i]+=g;if(whole)occurrences[i]++}
    visit(depth+1,b==null||choice.b==null?null:b+choice.b);
-   for(const [i,g] of choice.parts)demand[i]-=g
+   for(const [i,g] of choice.parts){demand[i]-=g;if(whole)occurrences[i]--}
   }
  }
  visit(0,whole&&existing.length?foodTotals(existing).m0:0);
@@ -174,8 +192,8 @@ function rankPantryGroups(request,groups){
   (protein?b.b-a.b:0)||a.total-b.total||a.more-b.more);
  // For a full day, keep alternatives relevant to the foods the user picked.
  const matched=whole&&preferred.size?choices.filter(x=>x.coverage):[];
- const selected=whole?dayAlternatives(matched.length>=3?matched:choices):choices;
- const offers=selected.map(({dishes,atHome,usesStock})=>{
+ const selected=whole?dayAlternatives(matched.length>=3?matched:choices,protein):choices;
+ const offers=selected.map(({dishes,atHome,usesStock,hint})=>{
   const draft={...menu,dishes:[...menu.dishes,...dishes]};
   const total=shopping(draft);
   const products=total.products.flatMap((item,i)=>{
@@ -183,7 +201,7 @@ function rankPantryGroups(request,groups){
    return more>0?[{...item,more}]:[]
   });
   const nutrition=whole?foodTotals([...existing,...dishes.map(d=>recipeTotals(menu,d))]):recipeTotals(menu,dishes[0]);
-  return {dishes,nutrition,atHome,usesStock,total:total.checkout,cost:cash(total.checkout-baseline.checkout),products}
+  return {dishes,nutrition,atHome,usesStock,hint,total:total.checkout,cost:cash(total.checkout-baseline.checkout),products}
  });
  return {offers,priceMissing,minCost}
 }

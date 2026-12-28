@@ -30,6 +30,7 @@ const prettyDate=(s,options={weekday:'long',day:'numeric',month:'long'})=>{
  const label=new Date(s+'T12:00').toLocaleDateString('ru-RU',options);
  return label[0].toUpperCase()+label.slice(1)
 };
+const dateInSentence=s=>prettyDate(s,{day:'numeric',month:'long'});
 const rows=(body,cl='')=>`<div class="rows ${cl}">${body}</div>`;
 const dot=(k,color='mint')=>`<i class="dot ${color}">${ic(k)}</i>`;
 const tagText=t=>`<span class="overline">${t}</span>`;

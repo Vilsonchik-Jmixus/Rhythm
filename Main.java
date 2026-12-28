@@ -495,7 +495,7 @@ public class Main extends Activity {
   return ref!=null&&ref.matches("[a-z0-9]{5,40}")?ref:"";
  }
  static boolean dailyAction(int id){
-  return id>=11&&id<=15||id==18||id==19;
+  return id>=11&&id<=16||id==18||id==19;
  }
  static PendingIntent noticeTap(Context c,int id,String ref,long when,int choice){
   // Android does not distinguish pending intents by extras alone.
@@ -515,9 +515,10 @@ public class Main extends Activity {
    .setTimeoutAfter(3*60*60*1000L).setAutoCancel(true).setContentIntent(noticeTap(c,id,ref,when,0));
   if(dailyAction(id)&&when>0&&!ref.isEmpty()){
    card.setPublicVersion(new Notification.Builder(c,"daily").setSmallIcon(icon)
-    .setContentTitle("Rhythm").setContentText("Время для дела из плана").build());
+    .setContentTitle("Rhythm").setContentText(id==16?"Напоминание из дневника":"Время для дела из плана").build());
    card.getExtras().putLong("fit.ritm.daily.at",when);
-   String[] names={"Начать","Через час","Пропустить"};
+   String[] names=id==16?new String[]{"Открыть","Через час","Снять сигнал"}:
+      new String[]{"Начать","Через час","Пропустить"};
    for(int choice=id==19?2:1;choice<=3;choice++){
     Notification.Action.Builder action=new Notification.Action.Builder(
      android.graphics.drawable.Icon.createWithResource(c,icon),names[choice-1],noticeTap(c,id,ref,when,choice));

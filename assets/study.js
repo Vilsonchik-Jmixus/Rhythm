@@ -14,13 +14,14 @@ function study(){
  const optional=allTopics.filter(([id])=>!p.studies.some(h=>h.id===id));
  const weekData=Array.from({length:7},(_,i)=>{
    const s=shift(date,i-6);
-   return {s,minutes:Object.values(getDay(s).study||{}).reduce((a,v)=>a+Number(v),0)}
+   return learningLog(s)
  });
- const peak=Math.max(1,...weekData.map(v=>v.minutes));
+ const here=weekData[6],peak=Math.max(1,...weekData.map(v=>v.mins));
  const completed=p.studies.filter(h=>times[h.id]>=h.goal).length;
- const graph=weekData.map(({s,minutes})=>{
+ const graph=weekData.map(log=>{
+   const {s,mins:minutes}=log;
    const label=week[(new Date(s+'T12:00').getDay()+6)%7];
-   return `<div aria-label="${stamp(s)}, ${fmt(minutes)} мин" role="img"><i><span style="height:${minutes?Math.max(7,minutes*100/peak):0}%"></span></i>${label}</div>`
+   return `<div aria-label="${stamp(s)}, ${learningLabel(log)||'нет отметок'}" role="img"><i>${log.done.length&&!minutes?'<b class="unmeasured-dot"></b>':''}<span style="height:${minutes?Math.max(7,minutes*100/peak):0}%"></span></i>${label}</div>`
  }).join('');
  const topics=p.studies.map(h=>{
    const mins=times[h.id]||0;
@@ -47,8 +48,8 @@ function study(){
    ${plannedTasks(date).filter(t=>t.kind==='duo').map(t=>taskCard(t)).join('')}
    <div class="hero">
      <div class="split wrap"><div><small>${isToday()?'Сегодня':stamp(date)}</small>
-     <div><span class="big">${fmt(weekData[6].minutes)}</span> мин</div>
-     <small>${progress}</small></div>
+     <div>${here.mins||!here.done.length?`<span class="big">${here.mins||here.recorded?fmt(here.mins):'—'}</span> мин`:`<span class="big">${here.done.length}</span> ${plural(here.done.length,['урок','урока','уроков'])}`}</div>
+      <small>${learningCaption(here)||progress}</small></div>
      <div class="study-bars" aria-label="Последние семь дней">${graph}</div></div>
      ${timer?'<div class="study-timer">'+timer+'</div>':''}
    </div>
@@ -82,10 +83,10 @@ function editStudyTime(id){
  const linked=plannedTasks(date).filter(t=>t.state==='done'&&t.subject===id&&t.logged);
  const reserved=sum(linked,'logged');
  sheet(esc(title),
-  note('Итог за '+stamp(date)+'. Включи сюда уже записанные минуты уроков и таймера.')+
+  note('Итог за '+dateInSentence(date)+'. Включи сюда уже записанные минуты уроков и таймера.')+
   form('study',num('minutes','Всего минут за день',day().study[id]||0,1440,reserved))+
   (!p.studies.some(t=>t.id===id)&&standardSubject(id)?btn('studyGoal:'+id,'Задать цель на день','outline full'):'')+
-  (linked.length?note('Из них '+fmt(reserved)+' мин в отмеченных уроках. Чтобы изменить запись урока, верни его в план.')+
+  (linked.length?note('Из них '+fmt(reserved)+' мин в отмеченных уроках. Чтобы изменить длительность, открой урок ниже.')+
   rows(linked.map(t=>selectionRow('task:'+t.id,taskGlyph(t),'Урок в '+t.time,fmt(t.logged)+' мин')).join('')):''))
 }
 function totalStudyTime(d,id,minutes){
@@ -98,7 +99,7 @@ function totalStudyTime(d,id,minutes){
   if(goal?.studyReview)clearStudyReview(goal,date,d);
   // An explicit total supersedes old unlinked log entries. Never undo a later manual correction.
   d.lessons=(d.lessons||[]).filter(l=>l.topic!==id||!['chat','timer','saved'].includes(l.source));
-  for(const entry of d.lessons)if(entry.topic===id)entry.manualTotal=true;
+  for(const entry of d.lessons)if(entry.topic===id){entry.manualTotal=true;delete entry.fromZero}
  }
  d.study[id]=minutes;
  return true

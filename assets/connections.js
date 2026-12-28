@@ -11,7 +11,8 @@ const services={
 let accountCache=null,addingModel=null;
 function resetSession(){
  accountCache=null;addingModel=null;proposal=null;modelToken=null;returnAfterVoice=null;
- resetDaySession();resetChatState()
+ resetDaySession();resetChatState();
+ resetCombinedShop()
 }
 function accounts(){
  if(!p)return {items:[]};

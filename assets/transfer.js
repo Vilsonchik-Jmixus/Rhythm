@@ -23,6 +23,7 @@ function restoreProfile(u,alarms){
  for(const k of ['habits','studies','messages','reminders','labs','visits'])require(objects(u[k]));
  if(u.foodLabels!=null)require(validFoodLabels(u.foodLabels));
  if(u.codePractice!=null)require(validCodePractice(u.codePractice));
+ if(u.lessonTime!=null)require(validLessonClock(u.lessonTime));
  if(u.personalSteps!=null){
   require(record(u.personalSteps));
   for(const [k,v] of Object.entries(u.personalSteps))require(Object.hasOwn(kinds,k)&&typeof v==='string'&&v.length<=140)
@@ -104,6 +105,8 @@ function restoreProfile(u,alarms){
  // Undoing a lesson can put its old task back into the plan. Honour the
  // same opt-in for these saved snapshots, including snoozed reminders.
  for(const message of u.messages){
+  if(message.menuDay!=null)require(validDate(message.menuDay));
+  if(message.basket)require(validDate(message.date));
   if(message.changes==null)continue;
   require(objects(message.changes));
   for(const a of message.changes){

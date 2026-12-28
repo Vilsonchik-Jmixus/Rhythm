@@ -27,6 +27,7 @@ function ensureHabit(k){
  return h
 }
 function trackerValue(key,d){
+ if(key==='study')return learningLabel(learningLog(date,d),true)||'—';
  if(kinds[key]){
   const list=events(d,key),unit=modeKey(key);
   if(cleanDay(d,key))return 'Без употребления';
@@ -39,7 +40,6 @@ function trackerValue(key,d){
   sleep:sleep!=null?fmt(+sleep)+' ч':'—',
   habits:p.habits.some(h=>d.habits[h.id])?p.habits.filter(h=>d.habits[h.id]==='yes').length+' из '+p.habits.length:'—',
   water:d.water!=null?fmt(d.water)+' мл':'—',coffee:c?c+' '+plural(c,['чашка','чашки','чашек']):'—',
-  study:courseMins(d)?fmt(courseMins(d))+' мин':'—',
   weight:d.weight?fmt(+d.weight)+' кг':'—',activity:training(d)?fmt(training(d))+' мин':stepsOf(d)?fmt(stepsOf(d))+' шагов':'—',
   mood:d.mood?.feel?d.mood.feel+' из 10':'—',notes:String(p.notes.filter(t=>t.day===date).length)
  }[key]
@@ -51,10 +51,13 @@ function trackerLine(key,d){
   <button type="button" class="tracker-open" data-act="${act}">${dot(glyph,color)}<span>${title}</span><small>${trackerValue(key,d)}</small></button>
   ${icon(add,'plus','Добавить · '+title)}</div>`
 }
+function profileAge(){
+ return Math.floor((Date.parse(today())-Date.parse(p.firstDay||today()))/86400000)
+}
 function emptyDayGreeting(){
  const tips=['На что найдём время сегодня?','Выберем один урок под настроение?','Добавим любимый завтрак?','Поменяем трекеры под твой день?','Пять минут на свой проект?','Что хочется записать в дневник?','Заглянем в итоги недели?'];
- const age=Math.floor((Date.parse(today())-Date.parse(p.firstDay||today()))/86400000);
- return tips[age]||'С чего начнём сегодня?'
+ const age=profileAge();
+ return tips[age>6&&age%7===6?6:age]||'С чего начнём сегодня?'
 }
 function todayPage(){
  const d=day(),task=nextPlanned(date),tasks=plannedTasks(date),f=p.focus;
@@ -64,8 +67,9 @@ function todayPage(){
  const hello=resting?'Ты оставил день для себя.':quiet?'Оставим время на отдых?':f?'Я побуду рядом.':task?.kind==='duo'?(task.subject?'Есть '+task.mins+' '+plural(task.mins,['минута','минуты','минут'])+' на '+({eng:'английский',math:'математику',music:'музыку',chess:'шахматы'})[task.subject]+'?':'Что выберем на сегодня?'):
    task?'Сделаем первый шаг?':complete?'Уже есть чем гордиться!':d.mood?.energy<=3?'Оставим пять минут для себя?':emptyDayGreeting();
  const pose=quiet||resting?'sleep':f?'study':complete&&tasks.every(t=>t.state!=='todo')?'joy':'welcome';
+ const invite=hello==='Заглянем в итоги недели?';
  const cards=p.trackers.filter(k=>Object.hasOwn(trackers,k)).map(k=>trackerLine(k,d)).join('');
- return `<div class="greeting"><div class="greet-text">${tagText('Риф')}<h3 id="greeting" aria-live="polite">${hello}</h3>
+ return `<div class="greeting"><div class="greet-text">${tagText('Риф')}<h3 id="greeting" aria-live="polite">${invite?btn('weekOnPhone',hello+' '+ic('arrow'),'greet-week'):hello}</h3>
   ${btn('go:chat',(p.unreadCoach?'Риф написал':'Поговорить')+ic('arrow'),'text-button row')}${readButton('hello')}</div>
   ${reef(pose,'home-pet',true)}</div>
   ${focusCover(task,complete)}
@@ -77,14 +81,15 @@ function todayPage(){
 function focusCover(task,complete){
  const f=p.focus;
  const resting=!f&&!task&&!complete&&p.dayPlans[date]?.rest;
+ const reflected=p.notes.some(n=>n.day===date&&n.evening===true);
  let title=resting?'День без дел':f?focusTitle():task?taskTitle(task):complete?'Время для себя':'План на день';
- let subtitle=resting?'Можно просто сохранить мысль':f?'<span id="clockHome"></span>':task?esc(task.detail||areas[task.kind]?.[1]||'Личное дело')+' · '+esc(task.time):complete?'Можно записать, как всё прошло':'Выбери занятие и свой темп';
- let cta=resting?'Сделать запись':f?'К таймеру':!task?complete?'Подвести итоги':'Собрать с Рифом':task.projected?'К уроку Duolingo':task.kind==='duo'?(task.subject?'Открыть Duolingo':'Выбрать предмет'):task.kind==='health'||task.kind==='habit'?'Перейти к делу':'Начать на '+task.mins+' мин';
- let action=resting?'note':f?'focusPanel':task?.projected?planAction(task):task?'startTask:'+task.id:complete?'main:journal':'buildDay';
+ let subtitle=resting?'Можно просто сохранить мысль':f?'<span id="clockHome"></span>':task?esc(task.detail||areas[task.kind]?.[1]||'Личное дело')+' · '+esc(task.time):complete?reflected?'Итоги уже в дневнике':'Можно записать, как всё прошло':'Выбери занятие и свой темп';
+ let cta=resting?'Сделать запись':f?'К таймеру':!task?complete?reflected?'Дополнить итоги':'Подвести итоги':'Собрать с Рифом':task.projected?'К уроку Duolingo':task.kind==='duo'?(task.subject?'Открыть Duolingo':'Выбрать предмет'):reviewTask(task)?reflected?'Дополнить итоги':'Подвести итоги':task.kind==='health'||task.kind==='habit'?'Перейти к делу':'Начать на '+task.mins+' мин';
+ let action=resting?'note':f?'focusPanel':task?.projected?planAction(task):task?'startTask:'+task.id:complete?'reflect':'buildDay';
  return `<section class="focus-cover main-cover">
   ${coverWaves()}<div class="split">${tagText(ic(f?'clock':task?taskGlyph(task):'headphones')+(f?'В фокусе':task?'Фокус дня':'Твой ритм'))}
   ${icon(f?'focusPanel':task?planAction(task):'addPlan','more','Действия с планом')}</div>
-  <h2>${esc(title)}</h2><p>${subtitle}</p>${btn(action,ic(resting?'edit':'play')+cta,'start-cta full center row')}</section>`
+  <h2>${esc(title)}</h2><p>${subtitle}</p>${btn(action,ic(resting||!task&&!f&&complete?'edit':'play')+cta,'start-cta full center row')}</section>`
 }
 function trackerPanel(){
  const entries=Array.from(new Set([...p.trackers,...Object.keys(trackers)])).filter(x=>trackers[x]);
@@ -151,6 +156,9 @@ function noteEditor(n,remind=false,t=null){
 function saveNote(r){
  if(!r.text.trim())return toast('Добавь текст заметки');
  const n=p.notes.find(x=>x.id===r.noteId);
+ if(r.noteId&&!n)return toast('Заметка уже удалена.');
+ if(n?.evening&&n.day!==r.day&&p.notes.some(v=>v.day===r.day&&v.evening))return toast('В этот день уже есть итоги. Дополни существующую запись.');
+ const previous=noteWhen(n);
  if(r.reminder&&r.reminder!==n?.reminder){
   if(!wallExists(r.reminder.slice(0,10),r.reminder.slice(11,16)))return toast('Из-за перевода часов выбери другое время.');
   if(+new Date(r.reminder)<=Date.now())return toast('Время напоминания уже прошло');
@@ -161,7 +169,8 @@ function saveNote(r){
   if($('noteEdit')?.fromDraft)setCurrentDraft(null);
  if(tab==='journal')date=r.day;
  if(r.task&&findTask(r.task))finishTask(findTask(r.task));
- else done('Заметка сохранена');
+ else if(!done('Заметка сохранена'))return;
+ if(n&&previous&&previous!==noteWhen(n))Ritm.reviewedNotice?.(n.id,previous);
  if(r.reminder&&+new Date(r.reminder)>Date.now()&&!Ritm.allowed())Ritm.permit()
 }
 document.addEventListener('input',e=>{
@@ -196,7 +205,7 @@ function journalRows(){
  for(const x of d.uses||[]){
   const title=(kinds[x.kind]||'Привычка')+(x.urge?' · тяга':!x.n&&x.paid?' · покупка':'');
   const text=[x.n?quantity(x.n,x.unit):'',pairedUrge(x)?x.urge+' → '+x.pause.after+' из 10':typeof x.urge==='number'&&x.urge?x.urge+'/10':'',x.note,x.paid?rub(x.paid):''].filter(Boolean).join(' · ');
-  add('habit','wave',title,text,x.at?.slice(11),'quit:'+x.kind,'amber')
+  add('habit','wave',title,text,x.at?.slice(11),x.id&&Object.hasOwn(kinds,x.kind)?'editUse:'+x.id:'quit:'+x.kind,'amber')
  }
  const habitNames=new Map(historicalHabits([d]).map(h=>[h.id,h.name]));
  for(const [id,value] of Object.entries(d.habits)){
@@ -220,16 +229,16 @@ function journalRows(){
 const journalGroups={all:'Все записи',note:'Заметки',study:'Учёба и дела',food:'Питание',health:'Здоровье',habit:'Привычки'};
 function journalPage(){
  const entries=journalRows();
- const question=eveningQuestion(date);
+ const question=eveningQuestion(date),answered=p.notes.some(n=>n.day===date&&n.evening===true);
  return `<section class="review">
-  <div class="flex">${tagText('Риф　 /　 Итог дня')}<h3>${esc(question)}</h3>${btn('reflect','Ответить '+ic('arrow'),'row text-button')}</div>
+  <div class="flex">${tagText('Риф　 /　 Итог дня')}<h3>${esc(question)}</h3>${btn('reflect',(answered?'Дополнить запись':'Ответить')+' '+ic('arrow'),'row text-button')}</div>
   ${reef('welcome','small-pet',true)}</section>
   ${btn('note',ic('plus')+' Личная заметка','action full')}
   ${miniTitle('Хроника',btn('journalFilter',journalGroups[journalFilter],'ghost'))}
   <section class="timeline">${entries.map(x=>`<button type="button" class="journal-entry" data-act="${esc(x.act)}">${dot(x.glyph,x.color)}
    <span class="flex"><span class="split"><b>${esc(x.title)}</b><small>${esc(x.time||'')}</small></span><span class="story">${esc(x.text)}</span></span></button>`).join('')||
     note(journalFilter==='all'?'Здесь будут записи за выбранный день. Начни с личной заметки.':'В этот день таких записей нет.')}</section>
-  <div class="two-actions">${btn('searchNotes','Найти заметку')}${btn('survey','Итоги дня')}</div>${btn('week','Обзор недели','full text-button')}`
+  <div class="two-actions">${btn('searchNotes','Найти заметку')}${btn('survey','Цели и самочувствие')}</div>${btn('week','Обзор недели','full text-button')}`
 }
 function searchNotes(text=''){
  const query=text.trim().toLocaleLowerCase();
@@ -237,6 +246,7 @@ function searchNotes(text=''){
  return found.map(n=>selectionRow('note:'+n.id,n.pinned?'pin':'lock',n.title,stamp(n.day)+' · '+n.text.slice(0,88),'purple')).join('')||note('Заметок не нашлось')
 }
 function dayClick(act,id){
+ if(noteQuickClick(act,id))return true;
  switch(act){
  case 'trackers':trackerPanel();break;
  case 'reorder':{
@@ -249,8 +259,14 @@ function dayClick(act,id){
  case 'reflect':if(date>today())noteEditor();else eveningReview();break;
  case 'restoreNoteTime':$('noteEdit').elements.reminder.value=p.notes.find(n=>n.id===id)?.savedReminder||'';$('noteEdit').elements.reminder.focus();break;
  case 'clearReminder':$('noteEdit').elements.reminder.value='';break;
- case 'deleteNote':if(confirm('Удалить заметку и напоминание?')){p.notes=p.notes.filter(n=>n.id!==id);done('Заметка удалена')}break;
- case 'searchNotes':sheet('Все заметки','<label>Поиск за все дни<input type="search" id="queryNotes" placeholder="По словам из записи"></label><div class="rows" id="noteList">'+searchNotes()+'</div>');break;
+ case 'deleteNote':
+  if(confirm('Удалить заметку и напоминание?')){
+   const due=noteWhen(p.notes.find(n=>n.id===id));
+   p.notes=p.notes.filter(n=>n.id!==id);
+   if(done('Заметка удалена')&&due)Ritm.reviewedNotice?.(id,due)
+  }
+  break;
+ case 'searchNotes':searchNotePanel();break;
  case 'journalFilter':sheet('Показать в дневнике',Object.entries(journalGroups).map(([k,t])=>btn('filterType:'+k,t,'full '+(k===journalFilter?'action':''))).join(''));break;
  case 'filterType':journalFilter=id;hide();render();break;
  case 'sleepPanel':sleepPanel();break;
@@ -266,10 +282,13 @@ function dayClick(act,id){
 function rhythmSubmit(f,r,fd){
  if(wizardSubmit(f.id,r))return true;
  switch(f.id){
+ case 'lessonTimeEdit':submitLessonMinutes(f,r);break;
+ case 'lessonPreference':saveLessonTime(r.time);break;
  case 'taskEdit':submitTask(f,r);break;
  case 'finishTask':finishTask(f.repeatLesson||findTask(f.taskId),+r.mins||0,r.detail,r.completedSubject,!!r.trackHabit,f.recordDay);break;
  case 'trackers':p.trackers=Object.keys(r).filter(k=>Object.hasOwn(trackers,k));done('Главная обновлена');break;
  case 'noteEdit':saveNote(r);break;
+ case 'noteSignalEdit':commitNoteSignal(f,r);break;
  case 'eveningReview':saveEveningReview(f,r);break;
  case 'sleepEdit':{
   const d=day();supersedeChat(date,'sleep');Object.assign(d,{sleep:+r.sleep,bed:r.bed,wake:r.wake,quality:r.quality,sleepTime:secondsNow()});

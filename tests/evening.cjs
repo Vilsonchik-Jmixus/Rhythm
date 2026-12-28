@@ -76,7 +76,54 @@ async function check(browser,width){
   assert.deepEqual(errors,[])
  }finally{await page.close()}
 }
+async function fromPlan(browser,width){
+ const {page,errors,click,field,submit,snap,active}=await createApp(browser,{width,height:width===320?596:792})
+ const run=f=>page.evaluate(f),goTo=t=>page.evaluate(t=>go(t),t)
+ const mark='#eveningReview [name=markReview]'
+ try{
+  await click('area:habit')
+  await click('wizardNext');await field('habit','')
+  await submit('planPrefs');await click('acceptDay')
+  const original=(await active()).tasks[0]
+  assert.equal(original.title,'Итоги дня')
+  await click('startTask:'+original.id)
+  assert(await page.isChecked(mark))
+  assert.equal(await page.locator('#eveningReview [name=follow]').count(),0)
+  assert(await page.isDisabled('#eveningReview button.action'))
+  await field('reflection','Удалось закончить первую главу')
+  await snap('evening-plan-'+width)
+  await page.uncheck(mark)
+  await submit('eveningReview')
+  assert.deepEqual(await run(()=>[p.notes.length,p.notes[0].evening,p.tasks[0].state,p.messages.length]),[1,true,'todo',0])
+  await goTo('journal');await click('reflect')
+  assert.equal(await page.isChecked(mark),false)
+  assert.equal(await page.inputValue('[name=reflection]'),'Удалось закончить первую главу')
+  await page.check(mark);await submit('eveningReview')
+  assert.deepEqual(await run(()=>[p.notes.length,p.tasks[0].state,p.tasks[0].result,p.messages.length,sent.length]),[1,'done','',0,0])
+  assert.equal(await run(()=>timerList.some(t=>t.ref===p.tasks[0].id)),false)
+  await page.reload();await goTo('today');await click('reflect')
+  assert.equal(await page.locator(mark).count(),0)
+  assert.doesNotMatch(await page.innerText('#sheet'),/Что помогло закончить дело «Итоги дня»/)
+  await field('reflection','Ещё начал вторую главу')
+  await submit('eveningReview')
+  assert.deepEqual(await run(()=>[p.notes.length,p.notes[0].text,p.tasks[0].state]),[1,'Ещё начал вторую главу','done'])
+  await run(()=>{
+   p.tasks[0].state='todo';p.tasks[0].route='habit';render()
+  })
+  await click('startTask:'+original.id)
+  assert(await page.isVisible('#finishTask [name=trackHabit]'))
+  await click('hide')
+  await run(()=>{p.tasks[0].route='';render()})
+  await click('startTask:'+original.id)
+  assert(await page.isChecked(mark))
+  await field('reflection','Я ещё не сохранял эту правку')
+  await run(()=>{p.tasks[0].day=shift(date,1);save()})
+  await submit('eveningReview')
+  assert.deepEqual(await run(()=>[p.notes.length,p.notes[0].text,p.tasks[0].state]),[1,'Ещё начал вторую главу','todo'])
+  assert.deepEqual(errors,[])
+ }finally{await page.close()}
+}
 ;(async()=>{
  const b=await launch()
- try{for(const width of [320,390]){await check(b,width);console.log('PASS evening',width)}}finally{await b.close()}
+ try{for(const width of [320,390]){await fromPlan(b,width);await check(b,width);console.log('PASS evening',width)}}finally{await b.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})

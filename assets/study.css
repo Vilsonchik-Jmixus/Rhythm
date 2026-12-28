@@ -49,3 +49,6 @@
 #codePractice .code-tip code{display:block;color:var(--aqua);padding-top:5px;font-size:17px}
 #codePractice .code-retry code{color:#ffbd8b}
 .code-tip p{font-size:14px;margin:0}
+
+.study-bars i {position:relative}
+.study-bars .unmeasured-dot{position:absolute;width:8px;height:8px;background:var(--aqua);border-radius:50%;bottom:1px;left:50%;transform:translateX(-50%)}

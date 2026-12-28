@@ -22,6 +22,7 @@ function weekPattern(){
    '<div class="task-brief">'+reef('study','small-pet',true)+'<div class="flex"><b>Разные дни, разный ритм</b>'+note('Например, работа в будни и тренировка в субботу.')+'</div></div>')+
   btn('editWeek:new',ic('plus')+' Добавить занятые часы','action full row center')+
   note('Выходной посреди недели? В плане на эту дату можно освободить весь день.')+
+  rows(selectionRow('lessonPref','headphones','Время новых уроков',p.lessonTime||'Из плана · '+p.routine.time,'purple'))+
   btn('settings','В профиль','ghost full'))
 }
 function spanFields(pair,i){

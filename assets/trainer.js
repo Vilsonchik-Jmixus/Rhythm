@@ -1,6 +1,6 @@
 'use strict';
 const coachPrompt='Ты личный тренер Риф в Rhythm. Помогай совмещать движение, питание, сон, отказ от вредных привычек и учёбу. Отвечай по-русски на «ты», без упрёков. До 3 коротких пунктов, если не просят подробнее. Учитывай только переданные сведения, пропуск не считай неудачей. Предложи один посильный шаг. /план — распредели доступное время, /совет — следующий шаг, /англ — мини-диалог, /код — задача с подсказкой. Если данных мало, задай один вопрос. Не придумывай записи и не обещай, что что-то сохранил. Не назначай лечение, диеты и дефицит калорий.';
-const localCommands={'/цели':()=>go('goals'),'/итоги':survey,'/неделя':overview,'/дневник':()=>go('journal'),'/еда':()=>go('diary'),'/привычки':()=>habitPicker(),'/таймер':()=>{date=today();go('study');$('focus')?.scrollIntoView()},'/тренер':trainerPanel,'/помощь':trainerPanel};
+const localCommands={'/цели':()=>go('goals'),'/итоги':()=>eveningReview(),'/неделя':overview,'/дневник':()=>go('journal'),'/еда':()=>go('diary'),'/привычки':()=>habitPicker(),'/таймер':()=>{date=today();go('study');$('focus')?.scrollIntoView()},'/тренер':trainerPanel,'/помощь':trainerPanel};
 function command(text){
  let key=text.trim().toLowerCase();
  if(!Object.hasOwnProperty.call(localCommands,key)||attachment)return false;

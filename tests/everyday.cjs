@@ -52,7 +52,7 @@ task('windows',{access:false},async({click,field,submit,active,run,page,snap})=>
  await click('main:agenda')
  await click('task:'+user.tasks[0].id)
  await click('reopenTask:'+user.tasks[0].id)
- assert.deepEqual(await run(()=>[day().study.math,day().lessons.length]),[0,0])
+ assert.deepEqual(await run(()=>[day().study.math,day().lessons.length,learningLabel(learningLog(date))]),[undefined,0,''])
 })
 task('later-subject',{},async({click,field,submit,active,run,page})=>{
  await click('area:duo');await click('wizardNext')

@@ -8,7 +8,7 @@ async function run(){
   const js=fn=>page.evaluate(fn)
   await click('later')
   await js(()=>{
-   p.name='Утро & вечер'
+   p.name='Утро & вечер';p.lessonTime='19:15'
    Object.assign(p,{autoWatch:true,autoBalance:true,coachAI:true,dialogue:true,voiceConsent:'fake',balance:63})
    p.visits.push({id:uid(),title:'Обследование',lead:30,when:today()+'T16:00',mins:30,done:false})
    p.tasks.push({id:uid(),day:today(),time:'16:45',title:'Проект «А & Б»',kind:'project',state:'todo',mins:15,remind:true})
@@ -33,6 +33,7 @@ async function run(){
   await submit('recover')
   const muted=await active()
   assert.notEqual(muted.id,before.id)
+  assert.equal(muted.lessonTime,'19:15')
   assert.equal((await read()).users.length,2)
   assert.equal(muted.notes[0].text,'x > y & «А»')
   assert.equal(muted.notes[0].savedReminder,before.notes[0].reminder)

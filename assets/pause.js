@@ -68,20 +68,30 @@ document.addEventListener('visibilitychange',()=>{
 
 // Keep unsaved ratings and notes on this sheet only. Leaving the sheet discards the session.
 function urgeScale(name,amount,minimum,label){
+ // The 2.3 numeric field allowed tenths. Don't round an older rating on open.
+ const step=Number.isInteger(amount)?1:0.1;
  return `<div class="urge-scale">
-  <div class="split"><label for="${name}Scale">${label}</label><b aria-hidden="true"><output for="${name}Scale">${amount}</output> / 10</b></div>
-  <input type="range" min="${minimum}" max="10" step="1" value="${amount}" name="${name}" id="${name}Scale">
+  <div class="split"><label for="${name}Scale">${label}</label><b aria-hidden="true"><output for="${name}Scale">${fmt(amount)}</output> / 10</b></div>
+  <input type="range" min="${minimum}" max="10" step="${step}" value="${amount}" name="${name}" id="${name}Scale">
   <div class="split" aria-hidden="true"><small>${minimum?'Слабо':'Не тянет'}</small><small>Очень сильно</small></div>
  </div>`
 }
 function bindUrgeScale(form){
- const slider=form.querySelector('input[type="range"]');
- const output=form.querySelector('output');
- function syncRating(){
-  output.value=slider.value;
-  slider.setAttribute('aria-valuetext',slider.value+' из 10')
+ for(const slider of form.querySelectorAll('.urge-scale input[type="range"]')){
+  const output=slider.closest('.urge-scale').querySelector('output');
+  function syncRating(){
+   output.value=fmt(+slider.value);
+   slider.setAttribute('aria-valuetext',output.value+' из 10')
+  }
+  slider.addEventListener('input',syncRating);syncRating()
  }
- slider.addEventListener('input',syncRating);syncRating()
+}
+function urgeEditFields(entry){
+ if(pairedUrge(entry))return urgeScale('urge',entry.urge,1,'До паузы')+urgeScale('after',entry.pause.after,0,'После паузы');
+ if(Number.isFinite(entry.urge)&&entry.urge>=1&&entry.urge<=10)return urgeScale('urge',entry.urge,1,'Сила тяги');
+ // Earlier chat logs used a marker without a rating. Don't invent a value.
+ return '<label>Сила тяги<select name="urge">'+choose('','Без оценки','')+
+  Array.from({length:10},(_,i)=>choose(i+1,(i+1)+' из 10')).join('')+'</select></label>'
 }
 function urgeMemo(value=''){
  return fld('memo','Что вызвало тягу?',value,'text','maxlength="250" placeholder="Можно пропустить" autocomplete="off"')

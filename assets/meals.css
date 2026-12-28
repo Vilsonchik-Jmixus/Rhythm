@@ -233,3 +233,48 @@
  .batch-item .food-nutrients input,.label-basis .food-nutrients input{padding-inline:7px}
 }
 .batch-item[open] .part-numbers:not([open])>summary:before{content:'+'}
+/* One shopping list for several saved menus */
+.trip-mode{margin:0 0 15px}
+.trip-mode button{min-height:44px;padding:8px 4px;font-size:15px}
+.trip-period,.trip-values,.trip-stock-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+.trip-period{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+.trip-period input,.trip-period select{padding-inline:7px;min-height:48px}
+.trip-period label,.trip-input,.trip-choices label{min-width:0}
+#tripDays .choice-line{padding:10px 0}
+#tripDays .choice-line input{margin:0}
+.trip-gap{padding:12px 0;font-size:14px;color:var(--dim);border-bottom:1px solid var(--line)}
+#tripDaysInfo,#tripStockInfo{margin:12px 0 4px}
+.trip-stock{padding:11px 0}
+.trip-stock+.trip-stock{border-top:1px solid var(--line)}
+.trip-stock-grid{grid-template-columns:minmax(0,1fr) minmax(102px,36%);align-items:center}
+.trip-stock small,.trip-covered small{display:block;color:var(--dim);font-size:13px;margin-top:3px}
+.trip-stock .trip-warn,.trip-covered .trip-warn{color:#ffcb98}
+.trip-input input{padding:10px 8px;margin:4px 0 0;min-height:48px;appearance:textfield}
+.trip-input input::-webkit-inner-spin-button{appearance:none}
+.trip-choices{margin-top:11px}
+.trip-choices select{margin-bottom:5px;text-overflow:ellipsis}
+.trip-choices .muted{font-size:13px}
+.trip-values{margin-bottom:12px}
+#tripEstimate{white-space:pre-line}
+#tripView .trip-total{padding:14px 16px}
+#tripProgress{color:var(--aqua);font-weight:550}
+.trip-store{margin:16px 0}
+.trip-store h3{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
+.trip-store h3 small{font-weight:500}
+.trip-store .shopping-list{margin-top:7px}
+.trip-line{display:grid;grid-template-columns:36px minmax(0,1fr) fit-content(36%);gap:8px;padding:12px 0}
+.trip-line .check{max-width:none}
+.trip-line .product-line{border-radius:8px}
+.trip-line .product-line b,.trip-line .product-line span{display:block}
+.trip-line .product-line span{font-size:14px;font-weight:500;margin-top:3px}
+.trip-line>span{max-width:none}
+.trip-covered{margin:12px 0}
+.trip-covered summary{min-height:44px;color:var(--aqua)}
+.trip-covered>div{border-top:1px solid var(--line);padding:10px 0}
+.trip-name{margin:8px 0}
+@media(max-width:350px){
+ .trip-stock-list.rows{padding-inline:10px}
+ .trip-line{grid-template-columns:36px minmax(0,1fr);row-gap:4px}
+ .trip-line>span{grid-column:2;text-align:left;color:var(--aqua)}
+ .trip-line .check{grid-row:1/3}
+}

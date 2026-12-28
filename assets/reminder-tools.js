@@ -37,7 +37,7 @@ function weeklyCourse(subject){
   return sheet('Урок по расписанию',note('Какой предмет предложить? Ты сможешь поменять его на один день.')+
    topicsGrid('','weeklyCourse')+btn('alarm:'+p.reminders.findIndex(r=>r.type===19),'Выбирать по настроению','full ghost'))
  }
- alarm(p.reminders.length,{type:7,on:true,name:label,time:p.routine.time,days:'12345',subject})
+ alarm(p.reminders.length,{type:7,on:true,name:label,time:lessonStart(),days:'12345',subject})
 }
 function repeatTarget(r){
  const subject=scheduleSubject(r);

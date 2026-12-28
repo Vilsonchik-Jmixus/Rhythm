@@ -1,6 +1,7 @@
 'use strict';
 const eventKinds=['vape','smoke','drink','alcohol','walk','workout','steps','eng','dev','sleep','cleanVape','cleanDrink','cleanSmoke','cleanAlcohol','clarify','water','craving','math','chess','music','coffee','duo','askSmoke','food'];
 function quantity(n,unit){
+ if(unit==='ml'&&Number.isFinite(n))return n.toLocaleString('ru',{maximumFractionDigits:8})+' мл';
  let forms={sessions:['сеанс','сеанса','сеансов'],cans:['банка','банки','банок'],puffs:['затяжка','затяжки','затяжек'],cigs:['сигарета','сигареты','сигарет'],servings:['эпизод','эпизода','эпизодов']}[unit];
  return fmt(n)+' '+(forms?forms[n%100>=11&&n%100<=14?2:n%10===1?0:n%10>=2&&n%10<=4?1:2]:'мл')
 }
@@ -128,6 +129,10 @@ function supersedeChat(s,kind,key){
  for(const m of p.messages){
   for(const a of m.changes||[]){
    if(a.s!==s)continue;
+   if(kind==='habitUse'){
+    if((Object.hasOwn(kinds,a.type)||a.type==='craving')&&a.id===key)a.replaced=true;
+    continue
+   }
    if(kind==='habit'?a.h===key&&a.type.startsWith('clean'):
      kind==='study'?chatStudy(a)&&(a.studyId||a.type)===key:a.type===kind)a.replaced=true
   }
@@ -215,7 +220,7 @@ function undoDailyTotal(a,d){
 }
 function undoEvents(id){
  const m=p.messages.find(m=>m.id===id&&m.date===date);if(!m?.changes?.length)return;
- if(!canUndoLessonReports(m.changes))return toast('Урок изменён позднее. Проверь его в плане.');
+ if(!canUndoLessonReports(m.changes.filter(a=>!a.replaced)))return toast('Урок изменён позднее. Проверь его в плане.');
  const revised=m.changes.filter(revisedFoodChange);
  const changed=m.changes.filter(a=>!revised.includes(a)&&changedSinceLog(a));
  if(revised.length||changed.length){
@@ -281,10 +286,15 @@ function sendOrLog(){
  if(last?.date===date&&last.changes?.length&&p.messages[p.messages.length-2]?.text===text&&!confirm('Такая запись только что была. Записать ещё раз?'))return;
  showReview(text,items)
 }
+function revisedHabitEntry(a){
+ return a.replaced&&(Object.hasOwn(kinds,a.type)||a.type==='craving')
+}
 function receipt(m){
  return (m.urgePrompt?btn('vapeUrge','Оценить тягу','full outline'):'')+(m.logged?`<div class="receipt">${esc(m.logged)}</div>`:'')+
  (m.changes?.some(revisedFoodChange)?note('Блюдо могло измениться в дневнике. При отмене оставлю его как есть.'):'')+
- (m.changes?.some(a=>!revisedFoodChange(a))?btn('undoLog:'+m.id,'Отменить запись','ghost full'):'')+
+ (m.changes?.some(a=>a.type==='lessonReport'&&a.replaced)?note('Запись об уроке изменилась. При отмене оставлю её как есть.'):'')+
+ (m.changes?.some(revisedHabitEntry)?note('Запись о привычке изменена в дневнике. Поздняя правка сохранится.'):'')+
+ (m.changes?.some(a=>!revisedFoodChange(a)&&!revisedHabitEntry(a)&&!(a.type==='lessonReport'&&a.replaced))?btn('undoLog:'+m.id,'Отменить запись','ghost full'):'')+
  (m.question?`<div class="pills">${btn('drinkAnswer:'+m.id+':drink','Энергетик')}${btn('drinkAnswer:'+m.id+':alcohol','Алкоголь')}${btn('drinkAnswer:'+m.id+':other','Другое')}</div>`:'')
 }
 
@@ -294,9 +304,9 @@ function coaching(){schedulePanel()}
 function brief(type){
  let d=day(today()),eng=d.study.eng||0,dev=d.study.dev||0,minutes=sum(d.moves,'minutes'),n=p.habits.filter(h=>d.habits[h.id]==='yes').length;
  let period=type===8?'утро':type===9?'день':'вечер';
- const next=nextPlanned(today()),studied=courseMins(d);
- const prompt=next?'В плане «'+taskTitle(next)+'» в '+next.time+'. Оставим как есть или изменим?':studied?'В журнале '+fmt(studied)+' мин учёбы. Как тебе сегодняшнее занятие?':'Какой предмет сегодня по настроению? Можем выбрать урок Duolingo или поработать над проектом.';
- let message=type===8?'Доброе утро! '+(next?prompt:'Сколько у тебя сегодня времени и сил? Подберём один небольшой шаг.'):type===9?prompt:`Давай подведём итоги. Учёба · ${courseMins(d)} мин, движение · ${minutes} мин. Чем ты сегодня доволен?`;
+ const next=nextPlanned(today()),studied=learningLabel(learningLog(today(),d));
+ const prompt=next?'В плане «'+taskTitle(next)+'» в '+next.time+'. Оставим как есть или изменим?':studied?'В дневнике · '+studied+'. Как тебе сегодняшнее занятие?':'Какой предмет сегодня по настроению? Можем выбрать урок Duolingo или поработать над проектом.';
+ let message=type===8?'Доброе утро! '+(next?prompt:'Сколько у тебя сегодня времени и сил? Подберём один небольшой шаг.'):type===9?prompt:'Давай подведём итоги. '+(studied?'Учёба · '+studied+'. ':'')+(minutes?'Движение · '+fmt(minutes)+' мин. ':'')+'Чем ты сегодня доволен?';
  if(type===9&&p.topic==='walk')message='Как насчёт перерыва на прогулку? Если уже гулял, сколько минут записать?';
  if(type===9&&p.topic==='mood')message='Как ты себя сейчас чувствуешь? Хочешь отметить настроение?';
  return {message,summary:{period,topic:p.topic||'study',eng,dev,minutes,completed:n}}

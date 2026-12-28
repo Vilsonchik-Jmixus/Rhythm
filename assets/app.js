@@ -63,15 +63,18 @@ function safeToClose(){
 }
 function dismissSheet(){
  if($('practiceHome')?.hidden&&$('codePractice')?.lesson)return leaveCodePractice();
- if(safeToClose())hide()
+ if(safeToClose()){hide();resumeNotices()}
 }
 function hide(){
+ if(speechJob?.id==='week')stopReading();
+ delete $('sheet').weekSpoken;
  $('shell').inert=false;delete $('sheet').dataset.fromChat;delete $('sheet').signalRequest;delete $('sheet').contextData;delete $('sheet').servingRequest;
  $('shade').hidden=true;$('sheet').innerHTML='';document.body.style.overflow='';
  if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});
  focusReturn=null
 }
 function sheet(title,html){
+ delete $('sheet').weekSpoken;
  stopReading();
  if($('shade').hidden)focusReturn=document.activeElement;
  $('shell').inert=true;
@@ -79,7 +82,7 @@ function sheet(title,html){
  $('sheet').innerHTML=`<div class="split"><h2 id="sheetTitle" tabindex="-1">${title}</h2>${icon('hide','x','Закрыть')}</div>${html}`;
  $('shade').hidden=false;document.body.style.overflow='hidden';$('sheet').scrollTop=0;
  for(const form of $('sheet').querySelectorAll('form')){
-  if(['profileEdit','noteEdit','solution','moodForm','myProject','remember','food','taskEdit','appointment','alarmForm','quiet','consumeForm','goal','survey','analysis','finishTask','busyDay','weekRule'].includes(form.id))form.initial=draftSignature(form)
+  if(['profileEdit','noteEdit','solution','moodForm','myProject','remember','food','taskEdit','appointment','alarmForm','quiet','consumeForm','goal','survey','analysis','finishTask','busyDay','weekRule','lessonTimeEdit','noteSignalEdit'].includes(form.id))form.initial=draftSignature(form)
  }
  $('sheetTitle').focus({preventScroll:true})
 }
@@ -147,7 +150,7 @@ function goals(){
    `<div class="empty-day">${reef('listen','medium-pet',true)}<h2>С чего начнём?</h2>${note('Выбери одну привычку. Пропущенный день можно оставить пустым.')}</div>`+
    btn('edit',ic('plus')+' Добавить свою привычку','full action')+
    miniTitle('Готовые трекеры')+rows(picks))+
-   (p.habits.length?btn('survey','Подвести итоги дня','full action'):'')+goalArchiveButton('habits')+
+   (p.habits.length?btn('survey','Цели и самочувствие','full action'):'')+goalArchiveButton('habits')+
   miniTitle('Обзор')+rows(selectionRow('week','bars','Моя неделя','История по дням')+
    selectionRow('go:study','book','Учёба и таймер','Предметы и цели','purple')+
    selectionRow('alerts','bell','Напоминания','Дни недели и тихие часы'))
@@ -155,10 +158,10 @@ function goals(){
 function tick(){tickFocus()}
 function survey(){
  let d=day(),a=p.habits.filter(h=>!d.habits[h.id]),b=p.studies.filter(h=>d.study[h.id]==null);
- sheet('Как прошёл день?',form('survey',a.map(h=>`<label>${esc(h.name)}<select name="${h.id}"><option value="">Без ответа</option><option value="yes">Да</option><option value="no">Нет</option><option value="skip">Пропустить</option></select></label>`).join('')+
+ sheet('Цели и самочувствие',note('За '+dateInSentence(date)+'. Ответ о самочувствии сохранится в разделе «Сон и самочувствие».')+form('survey',a.map(h=>`<label>${esc(h.name)}<select name="${h.id}"><option value="">Без ответа</option><option value="yes">Да</option><option value="no">Нет</option><option value="skip">Пропустить</option></select></label>`).join('')+
  b.map(h=>num(h.id,esc(h.name)+', минут','',1440,0,'')).join('')+
  (!a.length&&!b.length?note('Все цели уже отмечены.'):'')+
- `<label>Как самочувствие?<textarea name="note" maxlength="2000" placeholder="Что порадовало или беспокоило?">${esc(d.note)}</textarea></label>`,'Сохранить итоги'))
+ `<label>Как самочувствие?<textarea name="note" maxlength="2000" placeholder="Что порадовало или беспокоило?">${esc(d.note)}</textarea></label>`,'Сохранить'))
 }
 function editGoal(id){
  editId=id;let h=[...p.habits,...p.studies].find(h=>h.id===id);
@@ -216,7 +219,7 @@ function alerts(){
   (idle.length>(enabled.length?0:2)?'<details><summary>Другие напоминания</summary>'+list(idle.slice(enabled.length?0:2))+'</details>':'')+
   btn('alarm:'+p.reminders.length,'Своё расписание','full outline')+
   rows(selectionRow('main:agenda','calendar','План','С напоминаниями · дел '+tasks+', заметок '+notes)+
-   selectionRow('noteRemind','edit','Заметка с напоминанием','', 'purple')+
+   noteAlertLink()+
    selectionRow('coaching','wave','Вопросы Рифа','Утром, днём или вечером'))+
   (Ritm.preciseAccess?'<div id="deliveryLink">'+deliveryRow()+'</div>':'')+
   miniTitle('Тихие часы')+
@@ -284,7 +287,7 @@ function settings(){
     note('Все профили доступны после разблокировки Android. Дневник и ключи зашифрованы. При удалении приложения данные исчезнут. Ключи в копию не входят.')+
     btn('backup','Создать копию','full outline')+btn('recover','Восстановить в новый профиль','full')+
     (Ritm.removeProfile?btn('removeLocal','Удалить этот профиль','ghost danger full'):'')+'</details>'+
-  miniTitle('Обновления')+note('Rhythm 3.4.0 · Перед установкой проверяются подпись, пакет и версия.')+
+  miniTitle('Обновления')+note('Rhythm 3.5.0 · Перед установкой проверяются подпись, пакет и версия.')+
   btn('update','Проверить обновления','full action')+'<div role="status" id="updateInfo"></div>'+btn('repo',esc(db.repo),'full ghost')+
   btn('showTour','Где какие кнопки?','outline full')+btn('guide:0','Как пользоваться Rhythm','full')+note('Напоминания включены для открытого профиля. Автоматической синхронизации с другими устройствами нет.'))
 }
@@ -315,22 +318,25 @@ function prepare(){
  history=history.slice(-2).map(m=>({...m,content:m.content.slice(-400)}))
  }
  let context=JSON.stringify({summary,history},null,2);
+ const mealChoice=!attachment&&!medical&&!coachDraft&&menuIntent(draft)?mealTarget(draft):null;
  if(engine().compatible&&attachment.startsWith('data:application'))return toast('Для PDF переключись на OpenAI');sheet('Отправить в '+esc(provider())+'?',note('Будут переданы текст и выбранный файл целиком. Контекст по умолчанию отключён. Запрос платный. Скрой ФИО, номера и другие идентификаторы на документах.')+
  `<p>${esc(draft)}</p>${attachment?note(attachment.startsWith('data:image')?'Фотография':'Документ PDF'):''}
  <details><summary>Данные дня и последние сообщения</summary><pre style="white-space:pre-wrap;font-size:13px">${esc(context)}</pre></details>`+
  `<label class="row"><input id="ctx" type="checkbox">Добавить историю и дневник</label>
  <details class="optional"><summary>Здоровье · по желанию</summary>${note('Только для этого запроса. Передаются заполненные поля ниже.')}<pre style="white-space:pre-wrap">${esc(JSON.stringify(healthData,null,2))}</pre>
  <label class="row"><input id="healthData" type="checkbox">Приложить эти показатели</label></details>`+
- (lite()?note('Короткий запрос тренеру · без автозаписи'):!medical&&!p.noLocal&&!attachment&&!coachDraft?'<label class="row"><input id="aiLog" type="checkbox" checked>Предложить записи для проверки</label>':'')+
+ (mealChoice?note(mealChoice.error?'Ответ текстом. Чтобы получить корзину, укажи один день.':
+   'Предложение меню · '+esc(mealWhen(mealChoice.day))+'. Сохранить можно после проверки. С показателями здоровья — только ответ.'):
+   lite()?note('Короткий запрос тренеру · без автозаписи'):!medical&&!p.noLocal&&!attachment&&!coachDraft?'<label class="row"><input id="aiLog" type="checkbox" checked>Предложить записи для проверки</label>':'')+
  btn('confirmSend','Отправить','full action'));
- $('sheet').contextData={summary,history,healthData}
+ $('sheet').contextData={summary,history,healthData,mealChoice}
 }
 const str={type:'string'},number={type:'number'},
  obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false}),
  schema=obj({reply:str,profile:{type:'array',items:obj({field:{type:'string',enum:Object.keys(setupFields)},value:str})},food:{anyOf:[{type:'null'},obj({title:str,k:number,m0:number,m1:number,m2:number})]},events:{type:'array',items:obj({type:{type:'string',enum:eventKinds},amount:number,unit:str,detail:str,when:{type:'string',enum:['selected','yesterday','today']}})},labs:{type:'array',items:obj({name:str,value:str,unit:str,ref:str})}});
 function send(){
  if(pending)return;
- let {summary,history,healthData}=$('sheet').contextData,ctx=$('ctx').checked,includeHealth=$('healthData').checked;
+ let {summary,history,healthData,mealChoice}=$('sheet').contextData,ctx=$('ctx').checked,includeHealth=$('healthData').checked;
  let text=draft.trim()||(medical?'Объясни показатели и выпиши результаты.':'Оцени порцию по фото.');
  let content=[{type:'input_text',text:(includeHealth?'Данные здоровья '+JSON.stringify(healthData)+'\n':'')+(ctx?'Контекст дневника '+JSON.stringify(summary)+'\n':'')+text}];
  if(attachment)content.push(attachment.startsWith('data:image')?{type:'input_image',image_url:attachment}:{type:'input_file',filename:'document.pdf',file_data:attachment});
@@ -339,13 +345,20 @@ function send(){
  input:[...(ctx?history:[]),{role:'user',content}],text:{format:{type:'json_schema',name:'ritm',strict:true,schema}}};
  if(lite()){delete request.text;request.instructions=coachPrompt;request.max_output_tokens=1600}
  else if(p.trainer)request.instructions=coachPrompt+' '+request.instructions;
- const menu=menuIntent(text)&&!coachDraft&&!medical&&!includeHealth&&!attachment;
+ const menu=!!mealChoice&&!mealChoice.error&&!includeHealth;
+ const menuTextOnly=!!mealChoice&&!menu;
+ if(menu&&mealChoice.referenceDay!==today()){
+  prepare();return toast('Наступил новый день. Проверь дату меню перед отправкой.')
+ }
+ if(menuTextOnly){
+  delete request.text;request.instructions=coachPrompt;request.max_output_tokens=2400
+ }
  if(menu){
   request.instructions=menuInstructions;
   request.text={format:{type:'json_schema',name:'menu',strict:true,schema:menuSchema}};
   request.max_output_tokens=5500
  }
- let token=uid();pending={token,menu,referenceDay:today(),coach:coachDraft,plain:!menu&&lite(),date,source:provider(),medical:medical||includeHealth,allowLog:!includeHealth&&!!$('aiLog')?.checked,text:text+(attachment?' [вложение]':''),original:draft,file:attachment,transcript};
+ let token=uid();pending={token,menu,menuDay:menu?mealChoice.day:undefined,referenceDay:today(),coach:coachDraft,plain:menuTextOnly||!menu&&lite(),date,source:provider(),medical:medical||includeHealth,allowLog:!includeHealth&&!!$('aiLog')?.checked,text:text+(attachment?' [вложение]':''),original:draft,file:attachment,transcript};
  hide();setCurrentDraft(null);apiAsk(p.id,token,request);render();jump()
 }
 window.picked=(token,v)=>{if(token===photoToken)return receivePhoto(token,v);if(!token||token!==selection||!p)return;selection='';if(!v)return toast('Выбери фото или PDF до 6 МБ');attachment=v;render();jump()};
@@ -363,7 +376,7 @@ window.answer=(token,val)=>{if(autoResponse(token,val))return;
  const basket=q.menu?parseMenuCandidate(r):null;
  if(q.menu&&!basket&&r.products?.length)r.reply+='\nПроверь данные. Не удалось собрать корзину из ответа.';
  if(food)food={title:String(food.title).slice(0,100),k:food.k,m0:food.m0,m1:food.m1,m2:food.m2,origin:'Приблизительная оценка ИИ'};
- p.messages.push({mine:true,text:q.text,date:q.date,medical:q.medical},{id:uid(),text:r.reply,source:q.source,referenceDay:q.referenceDay,profile:Object.keys(profile).length?profile:null,suggestions:items,basket,food,labs:Array.isArray(r.labs)?r.labs.filter(l=>l&&typeof l.name==='string').slice(0,24).map(l=>Object.fromEntries(['name','value','unit','ref'].map(k=>[k,String(l[k]||'').slice(0,120)]))):[],date:q.date,medical:q.medical});
+ p.messages.push({mine:true,text:q.text,date:q.date,medical:q.medical},{id:uid(),text:r.reply,source:q.source,referenceDay:q.referenceDay,profile:Object.keys(profile).length?profile:null,suggestions:items,basket,menuDay:basket?q.menuDay:undefined,food,labs:Array.isArray(r.labs)?r.labs.filter(l=>l&&typeof l.name==='string').slice(0,24).map(l=>Object.fromEntries(['name','value','unit','ref'].map(k=>[k,String(l[k]||'').slice(0,120)]))):[],date:q.date,medical:q.medical});
  pending=null;save();render();if(p.autoBalance)refreshBalance(true);if(tab==='chat'&&q.date===date)jump();else toast('Ответ в чате за '+stamp(q.date))
  }catch(e){window.failure(token,'Ошибка формата ответа. Попробуй ещё раз.')}
 };
@@ -433,7 +446,8 @@ document.addEventListener('click',e=>{
  case 'habit':{
   const h=p.habits.find(t=>t.id===id);
   if(!h)return archivedGoalInfo('habits',id);
-  sheet(esc(h.name),['Да','Нет','Пропустить','Снять отметку'].map((t,i)=>btn('mark:'+id+':'+['yes','no','skip',''][i],t,i===0?'action full':'full')).join(''));break}
+  const state=({yes:'Да',no:'Нет',skip:'Пропуск'})[d.habits[id]]||'Без отметки';
+  sheet(esc(h.name),note(esc(prettyDate(date))+' · '+state)+['Да','Нет','Пропустить','Снять отметку'].map((t,i)=>btn('mark:'+id+':'+['yes','no','skip',''][i],t,i===0?'action full':'full')).join(''));break}
  case 'mark':{
   const h=p.habits.find(t=>t.id===id);if(!h)return;
   if(n==='yes'&&consumed(d,h.tag))return toast('Сначала проверь записи употребления');supersedeChat(date,'habit',id);d.habits[id]=n;done();break}
@@ -557,6 +571,8 @@ document.addEventListener('submit',e=>{
 });
 window.openNotice=(id,ref='',due=0,action=0)=>queueDailyNotice(id,ref,due,action);
 function showDailyNotice(id,ref,due,action=0){
+ // A stale note should leave the visible day and its editing context untouched.
+ if(+id===16)return noteNotice(ref,due,action);
  prevToday=date=today();
  if(actionNotice(+id,ref,due,action)||scheduleNotice(+id,ref,due)||handleNotice(+id,ref,due))return;
  if(id==='5'&&ref){
@@ -569,7 +585,7 @@ function showDailyNotice(id,ref,due,action=0){
  else if(['8','9'].includes(id))go('chat');
  else if(id==='10'){go('sport');body()}
  else if(id==='7'){go('agenda');alerts()}
- else if(id==='4'){go('chat');survey()}
+ else if(id==='4'){go('journal');eveningReview()}
  else go(['2','3','6'].includes(id)?'study':id==='5'?'health':id==='0'||id==='1'?'sport':'goals')
 };
 window.back=()=>rhythmBack();

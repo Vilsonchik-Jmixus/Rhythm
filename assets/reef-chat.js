@@ -14,9 +14,9 @@ function messageView(m){
  if(m.food)body+=btn('proposal:'+m.id,esc(m.food.title)+' · ≈ '+fmt(+m.food.k)+' ккал · Проверить','full outline');
  if(m.suggestions?.length)body+=btn('aiPreview:'+m.id,'Проверить предложенные записи','full outline');
  if(m.basket){
-  const tally=shopping(m.basket);
-  body+=`<div class="proposal-card">${tagText('Меню на день')}
-   <h3>${m.basket.dishes.length} блюда · ${tally.missing?'цены неполные':rub(tally.checkout)}</h3>
+  const tally=shopping(m.basket),n=m.basket.dishes.length;
+  body+=`<div class="proposal-card">${tagText('Меню · '+esc(mealWhen(m.menuDay??m.date)))}
+   <h3>${n} ${plural(n,['блюдо','блюда','блюд'])} · ${tally.missing?'цены неполные':rub(tally.checkout)}</h3>
    ${note('Бюджет '+fmt(m.basket.budget)+' ₽ · '+m.basket.people+' чел.')}
    ${m.basket.dishes.map(r=>`<p>${esc(r.meal)} · ${esc(r.title)}</p>`).join('')}
    ${note('Цены приблизительные. Проверь состав и ограничения перед покупкой.')}
@@ -226,6 +226,11 @@ function submitReef(){
  const text=draft.trim();
  if(!text&&!attachment)return toast('Напиши сообщение или выбери файл');
  if(/(?:gk|sk)-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{25,}/.test(text))return toast('Введи ключ только в профиле');
+ const notes=notebookRequest(text);
+ if(notes){
+  if(attachment)return toast('Чтобы искать на телефоне, сначала убери вложение.');
+  return openNotebook(notes)
+ }
  if(noteIntent.test(text)){
   if(attachment&&!confirm('В личную заметку попадёт только текст. Убрать вложение после сохранения?'))return;
   return noteFromChat(text)
@@ -235,7 +240,7 @@ function submitReef(){
  const change=changeDayIntent(text);
  if(change)return openChangeDay(change);
  if(reminderIntent.test(text))return reminderFromChat(text);
- if(command(text))return;
+ if(command(text)||localWeek(text))return;
  if((!p.noLocal||/^\/вечер$/i.test(text))&&eveningIntent(text))return eveningReview(/сегодня/i.test(text)?today():date,text);
  const replacement=lessonSwitchIntent(text);
  if(replacement)return switchLessonPanel(replacement);
@@ -245,8 +250,10 @@ function submitReef(){
  const macros=simpleMacros(text);
  if(!p.noLocal&&weightedChat(text,macros))return;
  if(macros)return macroReply(text,macros);
- if(!p.noLocal&&(servingFromChat(text)||reviseMenuFromChat(text)))return;
-  if(eventForm())return;
+ if(!p.noLocal&&servingFromChat(text))return;
+ if(eventForm())return;
+ if(!p.noLocal&&datedMealRequest(text))return mealIdeas();
+ if(!p.noLocal&&reviseMenuFromChat(text))return;
  if(/^(?:\/меню|меню|корзина)$/i.test(text)){draft='';go('kitchen');return}
  if(menuIntent(text)){
   if(!p.noLocal&&localBudgetMeal(text))return mealIdeas();

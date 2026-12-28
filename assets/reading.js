@@ -30,7 +30,7 @@ function readReply(id){
  stopReading();
  if(playing||!canRead())return;
  if(voicePending)return toast('Сначала заверши диктовку');
- const msg=id==='hello'?$('greeting')?.textContent:p.messages.find(x=>x.id===id&&!x.mine&&x.date===date)?.text;
+ const msg=id==='week'?$('sheet').weekSpoken:id==='hello'?$('greeting')?.textContent:p.messages.find(x=>x.id===id&&!x.mine&&x.date===date)?.text;
  if(!msg?.trim())return;
  speechJob={id,token:uid(),ready:false};
  reflectSpeech();
